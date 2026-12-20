@@ -19,7 +19,8 @@ Run one groove loop from the laptop. This pauses the service, dances, then resum
 Other forms: `python3 dance.py 30 basic` (30 s of basic), `python3 dance.py 60 groove`.
 
 **Approved version:** the groove dance was tested and approved on 2026-12-03. A frozen copy is kept at
-`~/kip/approved/dance_2026-12-03_groove-approved.py` (and in `approved/` on the laptop).
+`~/kip/approved/dance_2026-12-03_groove-approved.py` on the robot, and in the laptop repo as the git tag
+`groove-approved` (`git checkout groove-approved -- dance.py` restores it there).
 If an edit to `dance.py` goes wrong, restore it on the robot with:
 ```bash
 cp ~/kip/approved/dance_2026-12-03_groove-approved.py ~/kip/dance.py

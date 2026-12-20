@@ -35,7 +35,7 @@ systemctl --user start kip
 - Status Return Level is 1: plain `write()` gets no reply and can be silently lost. Anything that matters goes through `write_verified()` (write, read back, retry).
 - `dance.py` — motion library + CLI. Routines are data: lists of `(turn_frac, bow_frac, beats)` scaled by `STYLES[style] = (routine, turn_deg, bow_deg, beat_s)`; `sync_goals()` sends both motors in one SYNC_WRITE. `run()` enforces the safety pattern: temp check → verified speed/accel/goal/torque-on (raises if not confirmed) → slow rise to `UPRIGHT` → every goal clamped → `finally`: turn back to start, bow to `REST_BACK`, verified torque off. Keep new motion inside this pattern.
 - `kip_idle.py` + `kip.service` — systemd **user** service: random-style 30 s dance, rest 20–60 s, cool-down at 60 °C, SIGTERM → clean rest. Logs to `~/kip/kip.log`. Linger is enabled (2026-12-20), so it starts at power-up without a login.
-- `approved/` — frozen copy of the user-approved `dance.py`; don't edit it.
+- Approved version: the git tag `groove-approved` (groove tested and approved on the robot 2026-12-03); restore with `git checkout groove-approved -- dance.py`. The robot keeps its own frozen copy in `~/kip/approved/`; don't edit it.
 - Bring-up diagnostics (`probe_*.py`, `find_*.py` incl. the hand-measuring `find_limits.py`, `dxl_ping.py`) were deleted; recover them from the first commit with `git show 388ec2a:<file>`. Copies may still be in `~/kip/` on the robot.
 - `shared/` — code for **both** robots (copied to each): `choreo.py` = the shared dance timeline (`pose_at`), `test_choreo.py` = its laptop test.
 - `old-card/` — removed from the repo (in history at `90a3938`); only the git-ignored `old-card/wpa_supplicant.conf` (Wi-Fi password) stays on the laptop.
@@ -68,11 +68,11 @@ systemctl --user start kip
 
 General lesson: when a device is silent, suspect timing/direction before hardware, and ask whether the lab has notes from a similar robot.
 
-## kip6: the second robot (its code is not in this repo yet)
+## kip6: the second robot
 
 - `kip6-pi.local`, seen at 192.168.56.208 (DHCP, MAC e4:5f:01:21:3d:57). Raspberry Pi 4 Model B, Trixie, same Butter HAT + two MX-28s, with a camera.
 - Login: user `kip6`, same key: `/mnt/c/Windows/System32/OpenSSH/ssh.exe -i C:\\Users\\<name>\\.ssh\\kip_ed25519 -o BatchMode=yes kip6@192.168.56.208`. sudo needs the user's password.
-- Code in `~/robot/`, the **only copy** (back it up into `kip6/robot/` here before editing). Uses the Dynamixel SDK in `.venv`, with the same GPIO18 direction trick (`dxl_bus.ButterPortHandler`).
+- Code in `~/robot/`; a backup is in this repo at `kip6/robot/` (copied 2026-12-20, no .venv/log/photos) with `kip6/kip.service` and `kip6/setup_pi.sh`. Re-copy before editing if kip6 changed. Uses the Dynamixel SDK in `.venv`, with the same GPIO18 direction trick (`dxl_bus.ButterPortHandler`).
 - User service `kip.service` (linger on) runs `kip_brain.py`: DANCING → camera sees a person 0.5 s → TURNING → HELLO (recorded `gestures/hello.json`) → DANCING. Sleeps 21:00–07:00, rests at 65 °C. Motion = software springs at 50 Hz, send-only SYNC_WRITE, motor acceleration set to 0.
 - Calibration differs from white: turn ID 1 is **not** multi-turn (limits 980–3725), body ID 2 is 902–2463. Never run white's `dance.py` on it.
 - `~/robot/kip.log` grows without rotation (~9 MB on 2026-12-20).
