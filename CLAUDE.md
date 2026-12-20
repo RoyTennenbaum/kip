@@ -37,9 +37,9 @@ systemctl --user start kip
 - `dance.py` — motion library + CLI. Routines are data: lists of `(turn_frac, bow_frac, beats)` scaled by `STYLES[style] = (routine, turn_deg, bow_deg, beat_s)`; `sync_goals()` sends both motors in one SYNC_WRITE. `run()` enforces the safety pattern: temp check → verified speed/accel/goal/torque-on (raises if not confirmed) → slow rise to `UPRIGHT` → every goal clamped → `finally`: turn back to start, bow to `REST_BACK`, verified torque off. Keep new motion inside this pattern.
 - `kip_idle.py` + `kip.service` — systemd **user** service: random-style 30 s dance, rest 20–60 s, cool-down at 60 °C, SIGTERM → clean rest. Logs to `~/kip/kip.log`. Linger is enabled (2026-12-20), so it starts at power-up without a login.
 - Approved version: the git tag `groove-approved` (groove tested and approved on the robot 2026-12-03); restore with `git checkout groove-approved -- dance.py`. The robot keeps its own frozen copy in `~/kip/approved/`; don't edit it.
-- Bring-up diagnostics (`probe_*.py`, `find_*.py` incl. the hand-measuring `find_limits.py`, `dxl_ping.py`) were deleted; recover them from the first commit with `git show 388ec2a:<file>`. Copies may still be in `~/kip/` on the robot.
+- Bring-up diagnostics (`probe_*.py`, `find_*.py` incl. the hand-measuring `find_limits.py`, `dxl_ping.py`) were deleted; recover them from the first commit with `git show 3248757:<file>`. Copies may still be in `~/kip/` on the robot.
 - `shared/` — code for **both** robots (copied to each): `choreo.py` = the shared dance timeline (`pose_at`), `test_choreo.py` = its laptop test.
-- `old-card/` — boot files from the original Butter SD card; removed, recover from commit `90a3938`.
+- `old-card/` — boot files from the original Butter SD card; removed, recover from commit `50f7e10`.
 - `setup.sh` — one-time OS setup the user runs with sudo (UART freed via `miniuart-bt`, serial console off, venv).
 
 ## Hardware facts the code depends on
