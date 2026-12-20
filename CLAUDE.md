@@ -34,9 +34,10 @@ systemctl --user start kip
 - `dxl_bus.py` — the whole driver (no Dynamixel SDK). Protocol 1.0 on `/dev/ttyAMA0` @ 57600. The bus is half-duplex through a 74HC244 buffer: **BCM GPIO18 HIGH = send, LOW = listen**, switched back LOW after a timed busy-wait of `len*10/baud + 100µs`. Do not replace this with `ser.flush()` — it returns too late and every reply is lost (looks like dead hardware). `REG` maps names to MX-28 control-table `(address, size)`.
 - Status Return Level is 1: plain `write()` gets no reply and can be silently lost. Anything that matters goes through `write_verified()` (write, read back, retry).
 - `dance.py` — motion library + CLI. Routines are data: lists of `(turn_frac, bow_frac, beats)` scaled by `STYLES[style] = (routine, turn_deg, bow_deg, beat_s)`; `sync_goals()` sends both motors in one SYNC_WRITE. `run()` enforces the safety pattern: temp check → verified speed/accel/goal/torque-on (raises if not confirmed) → slow rise to `UPRIGHT` → every goal clamped → `finally`: turn back to start, bow to `REST_BACK`, verified torque off. Keep new motion inside this pattern.
-- `kip_idle.py` + `kip.service` — systemd **user** service: random-style 30 s dance, rest 20–60 s, cool-down at 60 °C, SIGTERM → clean rest. Logs to `~/kip/kip.log`. Linger is not enabled yet, so it only starts once the user logs in.
+- `kip_idle.py` + `kip.service` — systemd **user** service: random-style 30 s dance, rest 20–60 s, cool-down at 60 °C, SIGTERM → clean rest. Logs to `~/kip/kip.log`. Linger is enabled (2026-12-20), so it starts at power-up without a login.
 - `approved/` — frozen copy of the user-approved `dance.py`; don't edit it.
-- `probe_*.py`, `find_*.py`, `dxl_ping.py` — one-off diagnostics from bring-up. `find_turn_range.py` was never run.
+- Bring-up diagnostics (`probe_*.py`, `find_*.py` incl. the hand-measuring `find_limits.py`, `dxl_ping.py`) were deleted; recover them from the first commit with `git show 388ec2a:<file>`. Copies may still be in `~/kip/` on the robot.
+- `shared/` — code for **both** robots (copied to each): `choreo.py` = the shared dance timeline (`pose_at`), `test_choreo.py` = its laptop test.
 - `old-card/` — boot files saved from the previous SD card (reference only; `wpa_supplicant.conf` holds the Wi-Fi password).
 - `setup.sh` — one-time OS setup the user runs with sudo (UART freed via `miniuart-bt`, serial console off, venv).
 
@@ -66,6 +67,25 @@ systemctl --user start kip
 | `systemctl poweroff` over SSH fails | Needs interactive auth | User runs `ssh -t … "sudo poweroff"` themselves |
 
 General lesson: when a device is silent, suspect timing/direction before hardware, and ask whether the lab has notes from a similar robot.
+
+## kip6: the second robot (its code is not in this repo yet)
+
+- `kip6-pi.local`, seen at 192.168.56.208 (DHCP, MAC e4:5f:01:21:3d:57). Raspberry Pi 4 Model B, Trixie, same Butter HAT + two MX-28s, with a camera.
+- Login: user `kip6`, same key: `/mnt/c/Windows/System32/OpenSSH/ssh.exe -i C:\\Users\\<name>\\.ssh\\kip_ed25519 -o BatchMode=yes kip6@192.168.56.208`. sudo needs the user's password.
+- Code in `~/robot/`, the **only copy** (back it up into `kip6/robot/` here before editing). Uses the Dynamixel SDK in `.venv`, with the same GPIO18 direction trick (`dxl_bus.ButterPortHandler`).
+- User service `kip.service` (linger on) runs `kip_brain.py`: DANCING → camera sees a person 0.5 s → TURNING → HELLO (recorded `gestures/hello.json`) → DANCING. Sleeps 21:00–07:00, rests at 65 °C. Motion = software springs at 50 Hz, send-only SYNC_WRITE, motor acceleration set to 0.
+- Calibration differs from white: turn ID 1 is **not** multi-turn (limits 980–3725), body ID 2 is 902–2463. Never run white's `dance.py` on it.
+- `~/robot/kip.log` grows without rotation (~9 MB on 2026-12-20).
+
+## Two-robot plan (in progress)
+
+Ideas chosen: 1 synced dance, 4 kip6's hello triggers white's bow, 5 "conversation" (face each other, take turns, both look at a visitor). kip6 = conductor, white = follower that falls back to its solo loop if kip6 goes silent. Messages = small JSON over UDP (`shared/kip_link.py`), carrying intent only, never motor numbers. Each robot moves only its own motors, inside its own safety pattern.
+- Timing: dances start at an agreed clock time (`start_at`), and both robots compute every move from that time with `choreo.pose_at` so errors don't add up. Wi-Fi delay was 14–174 ms.
+- Repeated messages must be harmless: hellos carry an `id` (ignore duplicates), dance starts are resent with the same `start_at`.
+- **The user's decision: hello takes precedence over everything**, including a duet, so white's dance must be interruptible between moves.
+- Teaching mode: the user writes the core logic (`pose_at`, white's message rules, white's drift-free loop, the conductor's duet decision, the conversation state machine). Claude writes the plumbing and gives specs + laptop tests, and asks understanding questions.
+
+Milestones: 0 back up kip6 + check clocks/latency → 1 `kip_link` heartbeats → 2 `pose_at` (user, laptop) → 3 shared hello → 4 synced dance → 5 conversation.
 
 ## Conventions
 
