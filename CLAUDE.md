@@ -8,9 +8,11 @@ Code for MiLab's two lab-owned KIP robots. Each is a Raspberry Pi with a Butter 
 
 | Folder | Robot | Deployed to | Details |
 |---|---|---|---|
-| `white/` | KIP white, Pi 3 A+, `milab-kip-white` @ 192.168.57.32 | `~/kip/` | [white/CLAUDE.md](white/CLAUDE.md) |
-| `kip6/` | kip6, Pi 4B + camera, `kip6-pi` @ 192.168.56.208 (DHCP) | `~/robot/` | [kip6/CLAUDE.md](kip6/CLAUDE.md) |
+| `kip1/` | kip1, Pi 3 A+, `kip1` @ 192.168.57.32 | `~/kip/` | [kip1/CLAUDE.md](kip1/CLAUDE.md) |
+| `kip2/` | kip2, Pi 4B + camera, `kip2` @ 192.168.56.208 (DHCP) | `~/robot/` | [kip2/CLAUDE.md](kip2/CLAUDE.md) |
 | `shared/` | both | copied flat into each robot's folder | below |
+
+Names (rebranded 2026-12-20: KIP white → **kip1**, kip6 → **kip2**). The robots' **login usernames keep their old names on purpose**: `milab-kip-white` on kip1, `kip6` on kip2 (renaming the only admin account risks a lockout, and kip2's service hard-codes `/home/kip6/robot`). Hostnames become `kip1`/`kip2` via `shared/set_hostname.sh` (run once per robot by the user, with sudo); until that's done the robots still answer as `milab-kip-white` / `kip6-pi`. Old names remain in git history and in kip2's mirrored code (unchanged on purpose).
 
 Deploy rule: a robot gets its own folder **plus** `shared/`, all flat in one directory on the robot (so `import choreo` just works). Never copy one robot's files to the other: the drivers and calibrations differ. On the laptop, run `shared/` tests from inside `shared/`.
 
@@ -20,9 +22,9 @@ WSL cannot reach the lab network. Always use the Windows OpenSSH binaries from b
 
 ```bash
 KEY='C:\Users\<name>\.ssh\kip_ed25519'
-WHITE="/mnt/c/Windows/System32/OpenSSH/ssh.exe -i $KEY -o BatchMode=yes milab-kip-white@192.168.57.32"
-KIP6="/mnt/c/Windows/System32/OpenSSH/ssh.exe -i $KEY -o BatchMode=yes kip6@192.168.56.208"
-/mnt/c/Windows/System32/OpenSSH/scp.exe -i "$KEY" white/dance.py milab-kip-white@192.168.57.32:kip/
+KIP1="/mnt/c/Windows/System32/OpenSSH/ssh.exe -i $KEY -o BatchMode=yes milab-kip-white@192.168.57.32"
+KIP2="/mnt/c/Windows/System32/OpenSSH/ssh.exe -i $KEY -o BatchMode=yes kip6@192.168.56.208"
+/mnt/c/Windows/System32/OpenSSH/scp.exe -i "$KEY" kip1/dance.py milab-kip-white@192.168.57.32:kip/
 ```
 
 Deploy = scp the changed files, then confirm with `md5sum` on both sides. User-service commands need `export XDG_RUNTIME_DIR=/run/user/$(id -u)` first. Both robots run a systemd **user** service called `kip` with linger on (starts at power-up). `sudo` on either robot needs a password: **the user types it themselves**, so hand them a `-t` ssh command instead of running it.
@@ -41,13 +43,13 @@ Deploy = scp the changed files, then confirm with `md5sum` on both sides. User-s
 
 ## Two-robot plan (in progress)
 
-Ideas chosen: 1 synced dance, 4 kip6's hello triggers white's bow, 5 "conversation" (face each other, take turns, both look at a visitor). kip6 = conductor, white = follower that falls back to its solo loop if kip6 goes silent. Messages = small JSON over UDP (`shared/kip_link.py`), carrying intent only, never motor numbers. Each robot moves only its own motors, inside its own safety pattern.
+Ideas chosen: 1 synced dance, 4 kip2's hello triggers kip1's bow, 5 "conversation" (face each other, take turns, both look at a visitor). kip2 = conductor, kip1 = follower that falls back to its solo loop if kip2 goes silent. Messages = small JSON over UDP (`shared/kip_link.py`), carrying intent only, never motor numbers. Each robot moves only its own motors, inside its own safety pattern.
 - Timing: dances start at an agreed clock time (`start_at`), and both robots compute every move from that time with `choreo.pose_at`, so errors don't add up. Wi-Fi delay was 14–174 ms.
 - Repeated messages must be harmless: hellos carry an `id` (ignore duplicates), dance starts are resent with the same `start_at`.
-- **The user's decision: hello takes precedence over everything**, including a duet, so white's dance must be interruptible between moves.
-- Teaching mode: the user writes the core logic (`pose_at`, white's message rules, white's drift-free loop, the conductor's duet decision, the conversation state machine). Claude writes the plumbing, gives specs + laptop tests, and asks understanding questions.
+- **The user's decision: hello takes precedence over everything**, including a duet, so kip1's dance must be interruptible between moves.
+- Teaching mode: the user writes the core logic (`pose_at`, kip1's message rules, kip1's drift-free loop, the conductor's duet decision, the conversation state machine). Claude writes the plumbing, gives specs + laptop tests, and asks understanding questions.
 
-Milestones: 0 back up kip6 (done) + check clocks/latency → 1 `kip_link` heartbeats → 2 `pose_at` (user, laptop) → 3 shared hello → 4 synced dance → 5 conversation.
+Milestones: 0 back up kip2 (done) + check clocks/latency → 1 `kip_link` heartbeats → 2 `pose_at` (user, laptop) → 3 shared hello → 4 synced dance → 5 conversation.
 
 ## Conventions
 

@@ -1,10 +1,10 @@
-# KIP white
+# kip1
 
-Raspberry Pi 3 A+, hostname `milab-kip-white`, last-known address `192.168.57.32` on the lab Wi-Fi
-(if it changed, use `milab-kip-white.local`). It runs `kip_idle.py`: dance 30 s in a random style, rest 20–60 s,
+Raspberry Pi 3 A+, hostname `kip1`, last-known address `192.168.57.32` on the lab Wi-Fi
+(if it changed, use `kip1.local`). It runs `kip_idle.py`: dance 30 s in a random style, rest 20–60 s,
 repeat. This folder is copied to `~/kip/` on the robot.
 
-Commands below are for **PowerShell on a Windows laptop** on the lab Wi-Fi, run from this `white` folder of the repo.
+Commands below are for **PowerShell on a Windows laptop** on the lab Wi-Fi, run from this `kip1` folder of the repo.
 
 ## Set up from scratch
 
@@ -16,14 +16,14 @@ Get-Content $HOME\.ssh\kip_ed25519.pub      # the line to give the robot in step
 
 ### 2. Flash the SD card
 With Raspberry Pi Imager: **Raspberry Pi OS Lite (64-bit)**, then in the settings:
-- hostname `milab-kip-white`, a username (the commands below assume `milab-kip-white`) and a password
+- hostname `kip1`, a username (the commands below assume `milab-kip-white`) and a password
 - Wi-Fi: the lab network
 - SSH: on, "allow public-key authentication only", and paste the **whole** `ssh-ed25519 AAAA…` line
   from step 1. Not the `SHA256:…` fingerprint: the robot can't use that, and key login will be refused.
 
 ### 3. Copy the code and run the OS setup (once, about 20 min)
 ```powershell
-cd <repo>\white
+cd <repo>\kip1
 & "C:\Windows\System32\OpenSSH\ssh.exe" -i $HOME\.ssh\kip_ed25519 milab-kip-white@192.168.57.32 "mkdir -p ~/kip ~/.config/systemd/user"
 & "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 dance.py dxl_bus.py kip_idle.py milab-kip-white@192.168.57.32:kip/
 & "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 kip.service milab-kip-white@192.168.57.32:.config/systemd/user/
@@ -66,7 +66,7 @@ This pauses the service, dances one groove loop, then resumes the service:
 Other forms: `python3 dance.py 30 basic` (30 s of basic), `python3 dance.py 60 groove`.
 
 **Approved version:** the groove dance was tested and approved on 2026-12-03. It's the git tag `groove-approved`
-(in that commit the file was at the repo's top level; restore it with `git show groove-approved:dance.py > white/dance.py`
+(in that commit the file was at the repo's top level; restore it with `git show groove-approved:dance.py > kip1/dance.py`
 from the repo root in bash/WSL, not PowerShell, whose `>` changes the file's encoding), and the robot keeps a frozen copy:
 ```bash
 cp ~/kip/approved/dance_2026-12-03_groove-approved.py ~/kip/dance.py
@@ -104,4 +104,4 @@ Dynamixel MX-28 x2 on the Butter HAT: `/dev/ttyAMA0`, Protocol 1.0, 57600 baud.
 ID 1 = turn (multi-turn mode), ID 2 = bow (forward = lower numbers, upright ~3002, safe 1591..3179).
 The bus is half-duplex: GPIO18 HIGH = send, LOW = listen, switched back after a timed busy-wait (not
 `ser.flush()`, which returns too late and makes the motors look dead). Only one program may use the bus at a time.
-The numbers are KIP white's: kip6 has a different calibration, so never run white's `dance.py` on kip6.
+The numbers are kip1's: kip2 has a different calibration, so never run kip1's `dance.py` on kip2.

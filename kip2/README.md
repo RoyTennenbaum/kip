@@ -1,16 +1,16 @@
-# kip6
+# kip2
 
-Raspberry Pi 4 Model B with a camera, hostname `kip6-pi` (`kip6-pi.local`), user `kip6`, on the lab Wi-Fi.
+Raspberry Pi 4 Model B with a camera, hostname `kip2` (`kip2.local`), user `kip6`, on the lab Wi-Fi.
 It runs `kip_brain.py`: it dances, and when its camera sees a person for half a second, it turns to them and
 plays a recorded hello bow. It sleeps from 21:00 to 07:00 and rests if its motors get warm.
 
 This folder is a backup of the robot's `~/robot/` (copied 2026-12-20), without its Python environment, log and
 camera photos. Commands below are for **PowerShell on a Windows laptop** on the lab Wi-Fi, with the same SSH key
-as KIP white (see [white/README.md](../white/README.md) for making one).
+as kip1 (see [kip1/README.md](../kip1/README.md) for making one).
 
 ## Log in
 ```powershell
-& "C:\Windows\System32\OpenSSH\ssh.exe" -i $HOME\.ssh\kip_ed25519 kip6@kip6-pi.local
+& "C:\Windows\System32\OpenSSH\ssh.exe" -i $HOME\.ssh\kip_ed25519 kip6@kip2.local
 ```
 
 ## The `kip` service
@@ -25,7 +25,7 @@ grep -c greeting ~/robot/kip.log  # greetings so far
 ```
 
 ## Set up from scratch (outline)
-1. Flash Raspberry Pi OS (64-bit) with hostname `kip6-pi`, user `kip6`, the lab Wi-Fi and SSH on.
+1. Flash Raspberry Pi OS (64-bit) with hostname `kip2`, user `kip6`, the lab Wi-Fi and SSH on.
 2. Copy this folder to `~/robot/` and `setup_pi.sh` to `~`, then run `sudo bash setup_pi.sh` (frees the GPIO serial
    port for the motors, installs the camera library and OpenCV, reboots).
 3. Make the Python environment: `python3 -m venv --system-site-packages ~/robot/.venv`, then install

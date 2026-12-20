@@ -6,8 +6,8 @@ together (synced dancing, a shared hello to visitors, a "conversation").
 
 | Folder | Robot | What it runs | On the robot |
 |---|---|---|---|
-| [`white/`](white/README.md) | **KIP white**: Pi 3 A+, `milab-kip-white` | dance 30 s in a random style, rest, repeat | `~/kip/` |
-| [`kip6/`](kip6/README.md) | **kip6**: Pi 4B with a camera, `kip6-pi` | dance, notice a person, turn to them, say hello | `~/robot/` |
+| [`kip1/`](kip1/README.md) | **kip1**: Pi 3 A+, `kip1` | dance 30 s in a random style, rest, repeat | `~/kip/` |
+| [`kip2/`](kip2/README.md) | **kip2**: Pi 4B with a camera, `kip2` | dance, notice a person, turn to them, say hello | `~/robot/` |
 | [`shared/`](shared/) | both | code the two robots share (the dance timeline, later the messages between them) | copied next to each robot's files |
 
 Each robot's folder has its own README with setup and everyday commands. The robots use different motor drivers

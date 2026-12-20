@@ -1,6 +1,6 @@
-# KIP white
+# kip1
 
-Raspberry Pi 3 A+, `milab-kip-white` @ 192.168.57.32, Raspberry Pi OS Lite 64-bit Trixie. This folder is deployed to `~/kip/` on the robot (plus `shared/`). Project-wide rules (safety, reaching the robots) are in the root CLAUDE.md.
+Raspberry Pi 3 A+, `kip1` @ 192.168.57.32, Raspberry Pi OS Lite 64-bit Trixie. This folder is deployed to `~/kip/` on the robot (plus `shared/`). Project-wide rules (safety, reaching the robots) are in the root CLAUDE.md.
 
 ## Running
 
@@ -20,7 +20,7 @@ When running a dance, verify the output contains `torque on (verified)` and ends
 - Status Return Level is 1: plain `write()` gets no reply and can be silently lost. Anything that matters goes through `write_verified()` (write, read back, retry).
 - `dance.py`: motion library + CLI. Routines are data: lists of `(turn_frac, bow_frac, beats)` scaled by `STYLES[style] = (routine, turn_deg, bow_deg, beat_s)`; `sync_goals()` sends both motors in one SYNC_WRITE. `run()` enforces the safety pattern: temp check → verified speed/accel/goal/torque-on (raises if not confirmed) → slow rise to `UPRIGHT` → every goal clamped → `finally`: turn back to start, bow to `REST_BACK`, verified torque off. Keep new motion inside this pattern.
 - `kip_idle.py` + `kip.service`: systemd user service (installed at `~/.config/systemd/user/kip.service`): random-style 30 s dance, rest 20–60 s, cool-down at 60 °C, SIGTERM → clean rest. Logs to `~/kip/kip.log`. Linger enabled 2026-12-20.
-- Approved version: the git tag `groove-approved` (groove tested and approved on the robot 2026-12-03); restore with `git show groove-approved:dance.py > white/dance.py` (in that commit the file is at the top level). The robot keeps its own frozen copy in `~/kip/approved/`; don't edit it.
+- Approved version: the git tag `groove-approved` (groove tested and approved on the robot 2026-12-03); restore with `git show groove-approved:dance.py > kip1/dance.py` (in that commit the file is at the top level). The robot keeps its own frozen copy in `~/kip/approved/`; don't edit it.
 - `setup.sh`: one-time OS setup the user runs (sudo asks once): UART freed via `miniuart-bt`, serial console off, venv.
 - Deleted from the repo, recoverable: bring-up diagnostics (`probe_*.py`, `find_*.py` incl. the hand-measuring `find_limits.py`, `dxl_ping.py`) via `git show 3248757:<file>`; `old-card/` (boot files from the original Butter SD card) via `50f7e10`. Copies of the diagnostics may still be in `~/kip/` on the robot.
 
