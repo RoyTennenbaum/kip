@@ -1,7 +1,6 @@
-# private: never commit
-Pass.txt
-old-card/wpa_supplicant.conf
+# per-person settings and notes: never commit
 .claude/settings.local.json
+CLAUDE.local.md
 
 # generated
 __pycache__/

@@ -4,15 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Python code for KIP, a lab-owned (MiLab) robot: a Raspberry Pi 3 A+ (`milab-kip-white` @ `192.168.57.32`, Wi-Fi `milab_idc`, Raspberry Pi OS Lite 64-bit Trixie) with a Butter Robotics HAT driving two Dynamixel MX-28T servos. The code is edited on the laptop and **runs only on the robot** in `~/kip/`. Git repo (branch `main`; `Pass.txt` and the Wi-Fi config are git-ignored). There is no build or lint; checks are `python3 -m py_compile <file>` locally, then running on the robot. `README.md` holds the user-facing commands (PowerShell form).
+Python code for KIP, a lab-owned (MiLab) robot: a Raspberry Pi 3 A+ (`milab-kip-white` @ `192.168.57.32`, Wi-Fi `milab_idc`, Raspberry Pi OS Lite 64-bit Trixie) with a Butter Robotics HAT driving two Dynamixel MX-28T servos. The code is edited on the laptop and **runs only on the robot** in `~/kip/`. Git repo (branch `main`). There is no build or lint; checks are `python3 -m py_compile <file>` locally, then running on the robot. `README.md` holds the user-facing commands (PowerShell form).
 
 ## Reaching the robot
 
-WSL cannot reach the lab network. Always use the Windows OpenSSH binaries from bash:
+WSL cannot reach the lab network. Always use the Windows OpenSSH binaries from bash. `KEY` is the Windows path of the SSH key installed on the robots (`C:\Users\<name>\.ssh\kip_ed25519`); the real path for this laptop is in `CLAUDE.local.md`, if present.
 
 ```bash
-SSH="/mnt/c/Windows/System32/OpenSSH/ssh.exe -i C:\\Users\\<name>\\.ssh\\kip_ed25519 -o BatchMode=yes milab-kip-white@192.168.57.32"
-/mnt/c/Windows/System32/OpenSSH/scp.exe -i 'C:\Users\<name>\.ssh\kip_ed25519' dance.py milab-kip-white@192.168.57.32:kip/
+KEY='C:\Users\<name>\.ssh\kip_ed25519'
+SSH="/mnt/c/Windows/System32/OpenSSH/ssh.exe -i $KEY -o BatchMode=yes milab-kip-white@192.168.57.32"
+/mnt/c/Windows/System32/OpenSSH/scp.exe -i "$KEY" dance.py milab-kip-white@192.168.57.32:kip/
 ```
 
 Deploy = scp the changed files into `~/kip/`, then confirm with `md5sum` on both sides. User-service commands need `export XDG_RUNTIME_DIR=/run/user/$(id -u)` first. `sudo` on the robot needs a password: **the user types it themselves** — hand them a `-t` ssh command instead of running it.
@@ -38,7 +39,7 @@ systemctl --user start kip
 - Approved version: the git tag `groove-approved` (groove tested and approved on the robot 2026-12-03); restore with `git checkout groove-approved -- dance.py`. The robot keeps its own frozen copy in `~/kip/approved/`; don't edit it.
 - Bring-up diagnostics (`probe_*.py`, `find_*.py` incl. the hand-measuring `find_limits.py`, `dxl_ping.py`) were deleted; recover them from the first commit with `git show 388ec2a:<file>`. Copies may still be in `~/kip/` on the robot.
 - `shared/` — code for **both** robots (copied to each): `choreo.py` = the shared dance timeline (`pose_at`), `test_choreo.py` = its laptop test.
-- `old-card/` — removed from the repo (in history at `90a3938`); only the git-ignored `old-card/wpa_supplicant.conf` (Wi-Fi password) stays on the laptop.
+- `old-card/` — boot files from the original Butter SD card; removed, recover from commit `90a3938`.
 - `setup.sh` — one-time OS setup the user runs with sudo (UART freed via `miniuart-bt`, serial console off, venv).
 
 ## Hardware facts the code depends on
@@ -71,7 +72,7 @@ General lesson: when a device is silent, suspect timing/direction before hardwar
 ## kip6: the second robot
 
 - `kip6-pi.local`, seen at 192.168.56.208 (DHCP, MAC e4:5f:01:21:3d:57). Raspberry Pi 4 Model B, Trixie, same Butter HAT + two MX-28s, with a camera.
-- Login: user `kip6`, same key: `/mnt/c/Windows/System32/OpenSSH/ssh.exe -i C:\\Users\\<name>\\.ssh\\kip_ed25519 -o BatchMode=yes kip6@192.168.56.208`. sudo needs the user's password.
+- Login: user `kip6`, same key: `/mnt/c/Windows/System32/OpenSSH/ssh.exe -i $KEY -o BatchMode=yes kip6@192.168.56.208`. sudo needs the user's password.
 - Code in `~/robot/`; a backup is in this repo at `kip6/robot/` (copied 2026-12-20, no .venv/log/photos) with `kip6/kip.service` and `kip6/setup_pi.sh`. Re-copy before editing if kip6 changed. Uses the Dynamixel SDK in `.venv`, with the same GPIO18 direction trick (`dxl_bus.ButterPortHandler`).
 - User service `kip.service` (linger on) runs `kip_brain.py`: DANCING → camera sees a person 0.5 s → TURNING → HELLO (recorded `gestures/hello.json`) → DANCING. Sleeps 21:00–07:00, rests at 65 °C. Motion = software springs at 50 Hz, send-only SYNC_WRITE, motor acceleration set to 0.
 - Calibration differs from white: turn ID 1 is **not** multi-turn (limits 980–3725), body ID 2 is 902–2463. Never run white's `dance.py` on it.
@@ -90,4 +91,4 @@ Milestones: 0 back up kip6 + check clocks/latency → 1 `kip_link` heartbeats �
 ## Conventions
 
 - Lab-owned: neutral names (robot/lab, not personal).
-- `Pass.txt` is the user's private file — don't read it or copy it to the robot.
+- Personal, per-laptop notes (key path, private files) go in `CLAUDE.local.md`, which is git-ignored. Never put personal details in this file or README.
