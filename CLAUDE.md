@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Python code for KIP, a lab-owned (MiLab) robot: a Raspberry Pi 3 A+ (`milab-kip-white` @ `192.168.57.32`, Wi-Fi `milab_idc`, Raspberry Pi OS Lite 64-bit Trixie) with a Butter Robotics HAT driving two Dynamixel MX-28T servos. The code is edited on the laptop and **runs only on the robot** in `~/kip/`. There is no build, lint or test suite; checks are `python3 -m py_compile <file>` locally, then running on the robot. `README.md` holds the user-facing commands (PowerShell form).
+Python code for KIP, a lab-owned (MiLab) robot: a Raspberry Pi 3 A+ (`milab-kip-white` @ `192.168.57.32`, Wi-Fi `milab_idc`, Raspberry Pi OS Lite 64-bit Trixie) with a Butter Robotics HAT driving two Dynamixel MX-28T servos. The code is edited on the laptop and **runs only on the robot** in `~/kip/`. Git repo (branch `main`; `Pass.txt` and the Wi-Fi config are git-ignored). There is no build or lint; checks are `python3 -m py_compile <file>` locally, then running on the robot. `README.md` holds the user-facing commands (PowerShell form).
 
 ## Reaching the robot
 
