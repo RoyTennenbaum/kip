@@ -38,7 +38,7 @@ systemctl --user start kip
 - `approved/` — frozen copy of the user-approved `dance.py`; don't edit it.
 - Bring-up diagnostics (`probe_*.py`, `find_*.py` incl. the hand-measuring `find_limits.py`, `dxl_ping.py`) were deleted; recover them from the first commit with `git show 388ec2a:<file>`. Copies may still be in `~/kip/` on the robot.
 - `shared/` — code for **both** robots (copied to each): `choreo.py` = the shared dance timeline (`pose_at`), `test_choreo.py` = its laptop test.
-- `old-card/` — boot files saved from the previous SD card (reference only; `wpa_supplicant.conf` holds the Wi-Fi password).
+- `old-card/` — removed from the repo (in history at `90a3938`); only the git-ignored `old-card/wpa_supplicant.conf` (Wi-Fi password) stays on the laptop.
 - `setup.sh` — one-time OS setup the user runs with sudo (UART freed via `miniuart-bt`, serial console off, venv).
 
 ## Hardware facts the code depends on
@@ -52,7 +52,7 @@ systemctl --user start kip
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Couldn't log in to the old SD card | Unknown user/password | Wiped and reflashed; saved boot files to `old-card/` first |
+| Couldn't log in to the old SD card | Unknown user/password | Wiped and reflashed; saved boot files to `old-card/` first (now only in git history) |
 | Imager: "access denied" mid-write | Windows pop-up interrupted the write; Imager still held the disk | Close Imager, `diskpart` → `clean`, write again |
 | SSH key login refused after flashing | Imager's key field got the fingerprint (`SHA256:…`), not the key | Patched `user-data` on the boot partition with the full `ssh-ed25519 AAAA…` line |
 | Robot unreachable from WSL | WSL's NAT network can't see `192.168.57.0/24` | Use Windows `ssh.exe`/`scp.exe` from bash |
