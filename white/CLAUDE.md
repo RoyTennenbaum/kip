@@ -1,0 +1,51 @@
+# KIP white
+
+Raspberry Pi 3 A+, `milab-kip-white` @ 192.168.57.32, Raspberry Pi OS Lite 64-bit Trixie. This folder is deployed to `~/kip/` on the robot (plus `shared/`). Project-wide rules (safety, reaching the robots) are in the root CLAUDE.md.
+
+## Running
+
+```bash
+# on the robot; stop the service first, only one program may use the motor bus
+systemctl --user stop kip
+cd ~/kip && timeout 60 python3 -u dance.py once groove   # one loop; styles: basic, groove
+python3 dxl_bus.py                                        # read-only status dump of both motors
+systemctl --user start kip
+```
+
+When running a dance, verify the output contains `torque on (verified)` and ends with `torque off (verified)`.
+
+## Architecture
+
+- `dxl_bus.py`: the whole driver (no Dynamixel SDK). Protocol 1.0 on `/dev/ttyAMA0` @ 57600. The bus is half-duplex through a 74HC244 buffer: **BCM GPIO18 HIGH = send, LOW = listen**, switched back LOW after a timed busy-wait of `len*10/baud + 100µs`. Do not replace this with `ser.flush()`: it returns too late and every reply is lost (looks like dead hardware). `REG` maps names to MX-28 control-table `(address, size)`. Uses system `python3-serial` and `python3-lgpio`.
+- Status Return Level is 1: plain `write()` gets no reply and can be silently lost. Anything that matters goes through `write_verified()` (write, read back, retry).
+- `dance.py`: motion library + CLI. Routines are data: lists of `(turn_frac, bow_frac, beats)` scaled by `STYLES[style] = (routine, turn_deg, bow_deg, beat_s)`; `sync_goals()` sends both motors in one SYNC_WRITE. `run()` enforces the safety pattern: temp check → verified speed/accel/goal/torque-on (raises if not confirmed) → slow rise to `UPRIGHT` → every goal clamped → `finally`: turn back to start, bow to `REST_BACK`, verified torque off. Keep new motion inside this pattern.
+- `kip_idle.py` + `kip.service`: systemd user service (installed at `~/.config/systemd/user/kip.service`): random-style 30 s dance, rest 20–60 s, cool-down at 60 °C, SIGTERM → clean rest. Logs to `~/kip/kip.log`. Linger enabled 2026-12-20.
+- Approved version: the git tag `groove-approved` (groove tested and approved on the robot 2026-12-03); restore with `git show groove-approved:dance.py > white/dance.py` (in that commit the file is at the top level). The robot keeps its own frozen copy in `~/kip/approved/`; don't edit it.
+- `setup.sh`: one-time OS setup the user runs (sudo asks once): UART freed via `miniuart-bt`, serial console off, venv.
+- Deleted from the repo, recoverable: bring-up diagnostics (`probe_*.py`, `find_*.py` incl. the hand-measuring `find_limits.py`, `dxl_ping.py`) via `git show 3248757:<file>`; `old-card/` (boot files from the original Butter SD card) via `50f7e10`. Copies of the diagnostics may still be in `~/kip/` on the robot.
+
+## Hardware facts the code depends on
+
+- ID 1 = turn (yaw), in **multi-turn mode** (CW = CCW limit = 4095) because KIP's front sits on the 0/4095 seam; positions are signed 16-bit, mask goals with `& 0xFFFF`.
+- ID 2 = bow (pitch): forward = **lower** numbers, upright ≈ 3002, hand-measured safe range 1591–3179 (`~/kip/limits_measured.json` on the robot). With torque off KIP falls either folded forward (~1539) or leaning back (~3200), so rest at 3150.
+- Moving Speed 0 = **full** speed (never send 0). Goal Acceleration (reg 73) 0 = unlimited and jolts rock the base: turn does the punchy moves, bow stays slow (accel 10).
+- MX-28 temperature stop in code: 65 °C.
+
+## Problems already solved (don't re-debug these)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Couldn't log in to the old SD card | Unknown user/password | Wiped and reflashed; saved boot files to `old-card/` first (now only in git history) |
+| Imager: "access denied" mid-write | Windows pop-up interrupted the write; Imager still held the disk | Close Imager, `diskpart` → `clean`, write again |
+| SSH key login refused after flashing | Imager's key field got the fingerprint (`SHA256:…`), not the key | Patched `user-data` on the boot partition with the full `ssh-ed25519 AAAA…` line |
+| Robot unreachable from WSL | WSL's NAT network can't see `192.168.57.0/24` | Use Windows `ssh.exe`/`scp.exe` from bash |
+| `& "…ssh.exe"` → "unexpected token &" | PowerShell syntax pasted into bash | Use the `/mnt/c/...` path form in bash |
+| Motors never replied (zero bytes) | Direction pin switched after `ser.flush()`, too late; pin/baud sweeps all failed the same way | GPIO18 + timed busy-wait (from the lab's bring-up notes for another KIP) |
+| Dance refused to start / turn spun the long way | Turn home on the 0/4095 seam | Multi-turn mode, signed positions, goals `& 0xFFFF` |
+| Torque stayed on after stopping | Unverified torque-off write was lost | `write_verified()` for torque off |
+| Base rocked during groove (user's video) | Unlimited acceleration + fast bow reversals | Goal Acceleration set; turn does punchy moves, bow slow |
+| Run printed success but KIP didn't move | Torque-on write lost, never checked | All setup writes verified; `run()` raises if torque-on isn't confirmed |
+| KIP left folded forward (bow ~1541, below safe min) | Torque off with bow forward → it falls forward | Dance rises to upright first and ends at `REST_BACK` 3150 |
+| `bow.py` (keyframe bows from photos) | Buggy; user deleted it | Back to `dance.py`; groove approved 2026-12-03 |
+| `systemctl poweroff` over SSH fails | Needs interactive auth | User runs `ssh -t … "sudo poweroff"` themselves |
+| Service only ran while someone was logged in | User service without linger | `sudo loginctl enable-linger milab-kip-white` (done 2026-12-20) |
