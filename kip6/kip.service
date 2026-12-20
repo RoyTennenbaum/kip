@@ -1,0 +1,22 @@
+# KIP greeter: starts at boot, restarts if it crashes.
+# A systemd USER service (runs as kip6), so it can be controlled without sudo:
+#   systemctl --user start kip      systemctl --user stop kip      systemctl --user status kip
+#   tail -f ~/robot/kip.log         (live log: state changes, greetings, temperatures; kept across reboots)
+#   grep -c greeting ~/robot/kip.log   (greetings so far)
+# One-time setup (needs sudo, so user services also run at boot without anyone logged in):
+#   sudo loginctl enable-linger kip6
+[Unit]
+Description=KIP: dance, notice people, turn to them, say hello
+
+[Service]
+WorkingDirectory=/home/kip6/robot
+ExecStart=/home/kip6/robot/.venv/bin/python -u /home/kip6/robot/kip_brain.py
+StandardOutput=append:/home/kip6/robot/kip.log
+StandardError=append:/home/kip6/robot/kip.log
+Restart=on-failure
+RestartSec=10
+# stop = SIGTERM: kip_brain settles KIP upright and relaxes the motors before exiting
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target
