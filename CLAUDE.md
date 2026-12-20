@@ -24,7 +24,7 @@ WSL cannot reach the lab network. Always use the Windows OpenSSH binaries from b
 KEY='C:\Users\<name>\.ssh\kip_ed25519'
 KIP1="/mnt/c/Windows/System32/OpenSSH/ssh.exe -i $KEY -o BatchMode=yes milab-kip-white@192.168.57.32"
 KIP2="/mnt/c/Windows/System32/OpenSSH/ssh.exe -i $KEY -o BatchMode=yes kip6@192.168.56.208"
-/mnt/c/Windows/System32/OpenSSH/scp.exe -i "$KEY" kip1/dance.py milab-kip-white@192.168.57.32:kip/
+/mnt/c/Windows/System32/OpenSSH/scp.exe -i "$KEY" "$(wslpath -w kip1/dance.py)" milab-kip-white@192.168.57.32:kip/   # Windows scp.exe needs a Windows path
 ```
 
 Deploy = scp the changed files, then confirm with `md5sum` on both sides. User-service commands need `export XDG_RUNTIME_DIR=/run/user/$(id -u)` first. Both robots run a systemd **user** service called `kip` with linger on (starts at power-up). `sudo` on either robot needs a password: **the user types it themselves**, so hand them a `-t` ssh command instead of running it.
