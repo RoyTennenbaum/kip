@@ -1,0 +1,17 @@
+[Unit]
+Description=KIP robot: dance, rest, repeat
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/kip
+ExecStart=/usr/bin/python3 -u %h/kip/kip_idle.py
+Restart=on-failure
+RestartSec=10
+KillSignal=SIGTERM
+TimeoutStopSec=15
+StandardOutput=append:%h/kip/kip.log
+StandardError=append:%h/kip/kip.log
+
+[Install]
+WantedBy=default.target

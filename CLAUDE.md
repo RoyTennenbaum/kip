@@ -1,0 +1,73 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+Python code for KIP, a lab-owned (MiLab) robot: a Raspberry Pi 3 A+ (`milab-kip-white` @ `192.168.57.32`, Wi-Fi `milab_idc`, Raspberry Pi OS Lite 64-bit Trixie) with a Butter Robotics HAT driving two Dynamixel MX-28T servos. The code is edited on the laptop and **runs only on the robot** in `~/kip/`. There is no build, lint or test suite; checks are `python3 -m py_compile <file>` locally, then running on the robot. `README.md` holds the user-facing commands (PowerShell form).
+
+## Reaching the robot
+
+WSL cannot reach the lab network. Always use the Windows OpenSSH binaries from bash:
+
+```bash
+SSH="/mnt/c/Windows/System32/OpenSSH/ssh.exe -i C:\\Users\\<name>\\.ssh\\kip_ed25519 -o BatchMode=yes milab-kip-white@192.168.57.32"
+/mnt/c/Windows/System32/OpenSSH/scp.exe -i 'C:\Users\<name>\.ssh\kip_ed25519' dance.py milab-kip-white@192.168.57.32:kip/
+```
+
+Deploy = scp the changed files into `~/kip/`, then confirm with `md5sum` on both sides. User-service commands need `export XDG_RUNTIME_DIR=/run/user/$(id -u)` first. `sudo` on the robot needs a password: **the user types it themselves** — hand them a `-t` ssh command instead of running it.
+
+## Running
+
+```bash
+# on the robot; stop the service first, only one program may use the motor bus
+systemctl --user stop kip
+cd ~/kip && timeout 60 python3 -u dance.py once groove   # one loop; styles: basic, groove
+python3 dxl_bus.py                                        # read-only status dump of both motors
+systemctl --user start kip
+```
+
+**Never run anything that moves the motors without asking the user first**, and verify output contains `torque on (verified)` and ends with `torque off (verified)`.
+
+## Architecture
+
+- `dxl_bus.py` — the whole driver (no Dynamixel SDK). Protocol 1.0 on `/dev/ttyAMA0` @ 57600. The bus is half-duplex through a 74HC244 buffer: **BCM GPIO18 HIGH = send, LOW = listen**, switched back LOW after a timed busy-wait of `len*10/baud + 100µs`. Do not replace this with `ser.flush()` — it returns too late and every reply is lost (looks like dead hardware). `REG` maps names to MX-28 control-table `(address, size)`.
+- Status Return Level is 1: plain `write()` gets no reply and can be silently lost. Anything that matters goes through `write_verified()` (write, read back, retry).
+- `dance.py` — motion library + CLI. Routines are data: lists of `(turn_frac, bow_frac, beats)` scaled by `STYLES[style] = (routine, turn_deg, bow_deg, beat_s)`; `sync_goals()` sends both motors in one SYNC_WRITE. `run()` enforces the safety pattern: temp check → verified speed/accel/goal/torque-on (raises if not confirmed) → slow rise to `UPRIGHT` → every goal clamped → `finally`: turn back to start, bow to `REST_BACK`, verified torque off. Keep new motion inside this pattern.
+- `kip_idle.py` + `kip.service` — systemd **user** service: random-style 30 s dance, rest 20–60 s, cool-down at 60 °C, SIGTERM → clean rest. Logs to `~/kip/kip.log`. Linger is not enabled yet, so it only starts once the user logs in.
+- `approved/` — frozen copy of the user-approved `dance.py`; don't edit it.
+- `probe_*.py`, `find_*.py`, `dxl_ping.py` — one-off diagnostics from bring-up. `find_turn_range.py` was never run.
+- `old-card/` — boot files saved from the previous SD card (reference only; `wpa_supplicant.conf` holds the Wi-Fi password).
+- `setup.sh` — one-time OS setup the user runs with sudo (UART freed via `miniuart-bt`, serial console off, venv).
+
+## Hardware facts the code depends on
+
+- ID 1 = turn (yaw), in **multi-turn mode** (CW = CCW limit = 4095) because KIP's front sits on the 0/4095 seam; positions are signed 16-bit, mask goals with `& 0xFFFF`.
+- ID 2 = bow (pitch): forward = **lower** numbers, upright ≈ 3002, hand-measured safe range 1591–3179. With torque off KIP falls either folded forward (~1539) or leaning back (~3200), so rest at 3150.
+- Moving Speed 0 = **full** speed (never send 0). Goal Acceleration (reg 73) 0 = unlimited and jolts rock the base: turn does the punchy moves, bow stays slow (accel 10).
+- MX-28 temperature stop in code: 65 °C.
+
+## Problems already solved (don't re-debug these)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Couldn't log in to the old SD card | Unknown user/password | Wiped and reflashed; saved boot files to `old-card/` first |
+| Imager: "access denied" mid-write | Windows pop-up interrupted the write; Imager still held the disk | Close Imager, `diskpart` → `clean`, write again |
+| SSH key login refused after flashing | Imager's key field got the fingerprint (`SHA256:…`), not the key | Patched `user-data` on the boot partition with the full `ssh-ed25519 AAAA…` line |
+| Robot unreachable from WSL | WSL's NAT network can't see `192.168.57.0/24` | Use Windows `ssh.exe`/`scp.exe` from bash |
+| `& "…ssh.exe"` → "unexpected token &" | PowerShell syntax pasted into bash | Use the `/mnt/c/...` path form in bash |
+| Motors never replied (zero bytes) | Direction pin switched after `ser.flush()`, too late; pin/baud sweeps all failed the same way | GPIO18 + timed busy-wait (from the lab's bring-up notes for another KIP) |
+| Dance refused to start / turn spun the long way | Turn home on the 0/4095 seam | Multi-turn mode, signed positions, goals `& 0xFFFF` |
+| Torque stayed on after stopping | Unverified torque-off write was lost | `write_verified()` for torque off |
+| Base rocked during groove (user's video) | Unlimited acceleration + fast bow reversals | Goal Acceleration set; turn does punchy moves, bow slow |
+| Run printed success but KIP didn't move | Torque-on write lost, never checked | All setup writes verified; `run()` raises if torque-on isn't confirmed |
+| KIP left folded forward (bow ~1541, below safe min) | Torque off with bow forward → it falls forward | Dance rises to upright first and ends at `REST_BACK` 3150 |
+| `bow.py` (keyframe bows from photos) | Buggy; user deleted it | Back to `dance.py`; groove approved 2026-12-03 |
+| `systemctl poweroff` over SSH fails | Needs interactive auth | User runs `ssh -t … "sudo poweroff"` themselves |
+
+General lesson: when a device is silent, suspect timing/direction before hardware, and ask whether the lab has notes from a similar robot.
+
+## Conventions
+
+- Lab-owned: neutral names (robot/lab, not personal).
+- `Pass.txt` is the user's private file — don't read it or copy it to the robot.

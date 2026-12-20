@@ -1,0 +1,2 @@
+console=serial0,115200 console=tty1 root=PARTUUID=65f71490-02 rootfstype=ext4 fsck.repair=yes rootwait systemd.run=/usr/lib/butter/network_utils.sh cfg80211.ieee80211_regdom=IL
+
