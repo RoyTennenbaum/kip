@@ -43,3 +43,4 @@ def pose_at(routine, beat_s, t):
         end += beats * beat_s             # when does this move end, in seconds?
         if into_loop < end:   # are we still inside this move?
             return loop, i, turn_frac, bow_frac, end - into_loop   # seconds left in this move
+    raise ValueError(f"no move found at t={t}")     # only if rounding ever pushes us past the last move
