@@ -15,6 +15,7 @@ class FakeMotor:
             self.mem[addr:addr + 2] = value.to_bytes(2, "little")
         self.mem[43], self.mem[73] = 40, 7          # 40 C, acceleration 7
         self.stuck = set()                          # addresses that ignore writes
+        self.mute = set()                           # addresses that don't answer reads
         self.error = 0                              # error byte in every reply
 
     def word(self, addr):
@@ -56,6 +57,8 @@ class FakeSerial:
             return
         sid, inst, params = pkt[2], pkt[4], pkt[5:-1]
         if inst == 0x02:                            # READ: the only instruction that gets a reply
+            if params[0] in self.motors[sid].mute:
+                return
             data = self.motors[sid].mem[params[0]:params[0] + params[1]]
             body = bytes([sid, len(data) + 2, self.motors[sid].error, *data])
             self.inbox = b"\xff\xff" + body + bytes([~sum(body) & 0xFF])

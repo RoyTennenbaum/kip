@@ -86,7 +86,10 @@ class Perception:
         return self._age.value
 
     def close(self):
+        if self._proc.pid is None:                                # never started
+            return
         self._stop.set()
         self._proc.join(timeout=2)
-        if self._proc.is_alive():
-            self._proc.terminate()
+        if self._proc.is_alive():                                 # stuck, e.g. in the camera driver
+            self._proc.kill()                                     # not terminate(): the process ignores SIGTERM
+            self._proc.join(timeout=1)

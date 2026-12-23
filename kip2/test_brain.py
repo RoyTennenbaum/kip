@@ -6,7 +6,9 @@ Not covered: the real camera, the person detector, and how the motors really mov
 import contextlib
 import io
 import json
+import os
 import runpy
+import signal
 import sys
 import time
 import types
@@ -53,9 +55,12 @@ class FakeClock:
     """While active, time.sleep() returns at once and moves the clock forward instead."""
     def __init__(self, now=1_800_000_000.0):
         self.now, self.spin = now, 0.0
+        self.start, self.events = now, []                         # events: (seconds from the start, what to do)
 
     def sleep(self, seconds):
         self.now += seconds
+        while self.events and self.now - self.start >= self.events[0][0]:
+            self.events.pop(0)[1]()
 
     def perf_counter(self):                                       # ends the driver's busy-wait straight away
         self.spin += 1.0
@@ -159,44 +164,188 @@ def test_goals_stay_in_limits_and_never_jump():
             assert max(abs(b[k] - a[k]) for a, b in zip(ticks, ticks[1:])) <= deg_s * 4096 / 360 * DT + 1
 
 
-def run_program(seconds, asleep, person=None):
-    """The whole of kip_brain.py as the service runs it, on the pretend clock. Returns (motors, output).
+class Show:
+    """The whole of kip_brain.py as the service runs it, on the pretend clock.
 
-    asleep: the sleep hours, as (start, end) in seconds from the program's start."""
-    m, out = kip2_motors(2000, 2100), io.StringIO()
-    with FakeClock() as clock:
-        sleep_at, wake_at = (REAL_STRFTIME("%H:%M:%S", REAL_LOCALTIME(clock.now + s)) for s in asleep)
-        args = [str(seconds), "--sleep-at", sleep_at, "--wake-at", wake_at]
-        class Eyes(FakeEyes):
+    asleep: the sleep hours, as (start, end) in seconds from the program's start (default: not asleep).
+    visits: function (seconds from the start) -> True while a person is in view.
+    events: {seconds from the start: function(show)}, in time order.
+    eyes_start: called when the camera starts."""
+    def __init__(self, seconds, asleep=(-7200, -3600), visits=lambda t: False, events=None, eyes_start=lambda: None,
+                 temp=40):
+        self.m, out, self.error = kip2_motors(2000, 2100), io.StringIO(), None
+        self.m[TURN].mem[43] = temp
+        self.clock = clock = FakeClock()
+        handlers = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
+
+        class Eyes:
+            target = 2300
+
             def __init__(self, to_motor, start):
-                super().__init__(clock, start)
-                self.person = person
+                self.seen = 0.0
 
             def start(self):
-                self.last_seen = clock.now if person else 0.0
+                eyes_start()
 
-            close = start
+            def close(self):
+                time.sleep(2)                                     # the longest it waits for the camera process
+
+            @property
+            def last_seen(self):
+                if visits(clock.now - clock.start):
+                    self.seen = clock.now
+                return self.seen
+
         real, argv = perception.Perception, sys.argv
-        perception.Perception, sys.argv = Eyes, ["kip_brain.py", *args]
-        try:
-            with contextlib.redirect_stdout(out):
-                runpy.run_path(str(HERE / "kip_brain.py"), run_name="__main__")
-        finally:
-            perception.Perception, sys.argv = real, argv
-    return m, out.getvalue()
+        clock.events = [(t, lambda do=do: do(self)) for t, do in (events or {}).items()]
+        with clock:
+            sleep_at, wake_at = (REAL_STRFTIME("%H:%M:%S", REAL_LOCALTIME(clock.now + s)) for s in asleep)
+            perception.Perception = Eyes
+            sys.argv = ["kip_brain.py", str(seconds), "--sleep-at", sleep_at, "--wake-at", wake_at]
+            try:
+                with contextlib.redirect_stdout(out):
+                    runpy.run_path(str(HERE / "kip_brain.py"), run_name="__main__")
+            except (Exception, KeyboardInterrupt) as err:
+                self.error = err
+            finally:
+                perception.Perception, sys.argv = real, argv
+                for s, handler in handlers.items():
+                    signal.signal(s, handler)
+        self.out, self.seconds = out.getvalue(), clock.now - clock.start
+
+    def relaxed(self):
+        return self.m[TURN].mem[24] == self.m[BOW].mem[24] == 0
+
+    def goals_while_relaxed(self):
+        """How many goals were streamed while a motor had torque off."""
+        on, count = {TURN: 0, BOW: 0}, 0
+        for p in FakeSerial.packets:
+            if p[4] == 0x03 and p[5] == 24:
+                on[p[2]] = p[6]
+            count += p[4] == 0x83 and not all(on.values())
+        return count
+
+
+def stop(show):
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
+def heat(show):
+    show.m[TURN].mem[43] = 70
+
+
+def cool(show):
+    show.m[TURN].mem[43] = 40
 
 
 def test_program_ends_relaxed():
-    m, out = run_program(60, asleep=(-7200, -3600))
-    assert "KIP is awake" in out and out.endswith("KIP relaxed.\n")
-    assert m[TURN].mem[24] == m[BOW].mem[24] == 0 and m[TURN].mem[73] == 7          # torque off, ramp restored
-    assert "temperatures" in out                                                    # checked after a full dance loop
+    show = Show(60)
+    assert show.error is None and "KIP is awake" in show.out and show.out.endswith("KIP relaxed.\n")
+    assert show.relaxed() and show.m[TURN].mem[73] == 7           # torque off, ramp restored
+    assert "temperatures" in show.out                             # checked after a full dance loop
 
 
 def test_program_sleeps_and_wakes():
-    m, out = run_program(300, asleep=(60, 200))
-    order = [out.index(text) for text in ("KIP is awake", "-> SLEEPING", "waking up", "KIP relaxed.")]
-    assert order == sorted(order) and m[TURN].mem[24] == m[BOW].mem[24] == 0
+    show = Show(300, asleep=(60, 200))
+    order = [show.out.index(text) for text in ("KIP is awake", "-> SLEEPING", "waking up", "KIP relaxed.")]
+    assert order == sorted(order) and show.relaxed() and show.error is None
+
+
+# --- 1. temperature ---
+def busy(t):                                                      # a new visitor every 9 s, all day
+    return t % 9 < 3
+
+
+def test_heat_is_noticed_with_constant_visitors():
+    show = Show(400, visits=busy, events={100: heat, 250: cool})
+    assert show.out.count("greeting #") > 20
+    assert "motors warm" in show.out and "cooled to" in show.out and show.relaxed() and show.error is None
+
+
+def test_temperature_checks_wait_for_a_gap_but_not_forever():
+    times, real = [], Motors.temperatures
+
+    def spy(motors):
+        times.append(time.time())
+        return real(motors)
+    Motors.temperatures = spy
+    try:
+        show = Show(1000, visits=busy)
+    finally:
+        Motors.temperatures = real
+    assert len(times) > 10 and max(b - a for a, b in zip(times, times[1:])) <= kip_brain.TEMP_LATEST + 0.1
+    before = [text.rsplit("-> ", 1)[1].split()[0] for text in show.out.split("temperatures {")[:-1]]
+    assert set(before) == {"DANCING"}, before                     # never in the middle of TURNING or HELLO
+
+    with FakeClock() as clock:                                    # stuck in HELLO: the last limit still holds
+        kip = kip_brain.Kip(None, HELLO, None, "00:00", "00:00")
+        kip.brain = types.SimpleNamespace(state="HELLO", between_moves=False)
+        kip.next_check(46, 75)
+        assert not kip.check_due(clock.now + 74.9) and kip.check_due(clock.now + 75)
+
+
+def test_failed_temperature_checks_stop_the_program():
+    show = Show(600, events={100: lambda show: show.m[BOW].mute.add(43)})
+    assert isinstance(show.error, IOError) and "check failed (3 in a row)" in show.out
+    assert show.relaxed() and show.seconds < 200                  # an error exit: systemd starts it again
+
+
+def test_one_failed_check_is_logged_and_retried():
+    show = Show(200, events={90: lambda show: show.m[BOW].mute.add(43), 97: lambda show: show.m[BOW].mute.clear()})
+    assert show.error is None and "check failed (1 in a row)" in show.out and "(2 in a row)" not in show.out
+
+
+# --- 2. always relaxed at the end ---
+def test_camera_error_at_start_relaxes():
+    def broken():
+        raise RuntimeError("no camera")
+    show = Show(60, eyes_start=broken)
+    assert isinstance(show.error, RuntimeError) and show.relaxed()
+
+
+def test_stop_during_start_relaxes():
+    show = Show(60, eyes_start=lambda: stop(None))
+    assert show.error is None and show.relaxed()
+
+
+def test_second_stop_doesnt_cut_the_cleanup_short():
+    show = Show(600, events={30: stop, 31: stop, 32.5: stop})
+    assert show.error is None and show.relaxed() and show.out.endswith("KIP relaxed.\n")
+    assert show.seconds - 30 < 10                                 # kip.service allows 15 s
+
+
+# --- 3. a failed torque-on ---
+def test_failed_torque_on_after_cooling_exits():
+    def cool_but_broken(show):
+        cool(show)
+        show.m[BOW].stuck.add(24)
+    show = Show(600, events={30: heat, 100: cool_but_broken})
+    assert "cooled to" in show.out and isinstance(show.error, IOError)
+    assert show.relaxed() and show.goals_while_relaxed() == 0
+
+
+def test_failed_torque_on_after_sleeping_exits():
+    show = Show(600, asleep=(60, 200), events={150: lambda show: show.m[BOW].stuck.add(24)})
+    assert "waking up" in show.out and isinstance(show.error, IOError)
+    assert show.relaxed() and show.goals_while_relaxed() == 0
+
+
+# --- 4. stopping while relaxed ---
+def test_stop_while_asleep_sends_no_goals():
+    show = Show(900, asleep=(60, 800), events={300: stop})
+    assert show.error is None and "SLEEPING" in show.out and show.seconds < 340
+    assert show.relaxed() and show.goals_while_relaxed() == 0
+
+
+def test_stop_while_cooling_sends_no_goals():
+    show = Show(900, events={30: heat, 300: stop})
+    assert show.error is None and "resting" in show.out and show.seconds < 340
+    assert show.relaxed() and show.goals_while_relaxed() == 0
+
+
+def test_stop_at_night_after_a_reboot():
+    show = Show(900, asleep=(-60, 800), events={300: stop})
+    assert show.error is None and show.relaxed() and show.goals_while_relaxed() == 0
 
 
 def test_spring_arrives_without_overshoot():
@@ -218,11 +367,34 @@ def test_perception_process():
     assert not eyes._proc.is_alive()
 
 
+def test_closing_eyes_that_never_opened():
+    perception.Perception(perception.load_model(), 2000).close()
+
+
+def test_stuck_camera_process_is_killed():
+    """A camera process that hangs must not keep the program from exiting (systemd couldn't restart it)."""
+    real = FakeCamera.get
+    FakeCamera.get = lambda self: time.sleep(60)
+    try:
+        eyes = perception.Perception(perception.load_model(), 2000)
+        eyes.start()
+        time.sleep(0.3)
+        eyes.close()
+        assert not eyes._proc.is_alive()
+    finally:
+        FakeCamera.get = real
+
+
 if __name__ == "__main__":
+    failed = 0
     for name, test in list(globals().items()):
         if name.startswith("test_"):
-            quiet = io.StringIO()
-            with contextlib.redirect_stdout(quiet):
-                test()
-            print("ok  ", name)
-    print("OK")
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    test()
+                print("ok  ", name)
+            except (Exception, KeyboardInterrupt) as err:
+                failed += 1
+                print("FAIL", name, type(err).__name__, err)
+    print("OK" if not failed else f"{failed} failing")
+    sys.exit(failed > 0)
