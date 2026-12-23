@@ -4,9 +4,8 @@ Raspberry Pi 4 Model B with a camera, hostname `kip2` (`kip2.local`), user `kip6
 It runs `kip_brain.py`: it dances, and when its camera sees a person for half a second, it turns to them and
 plays a recorded hello bow. It sleeps from 21:00 to 07:00 and rests if its motors get warm.
 
-This folder is a backup of the robot's `~/robot/` (copied 2026-12-20), without its Python environment, log and
-camera photos. Commands below are for **PowerShell on a Windows laptop** on the lab Wi-Fi, with the same SSH key
-as kip1 (see [kip1/README.md](../kip1/README.md) for making one).
+This folder is the code for the robot's `~/robot/`, without its Python environment, log and camera photos.
+Commands below are for **PowerShell on a Windows laptop** on the lab Wi-Fi, with the same SSH key as kip1 (see [kip1/README.md](../kip1/README.md) for making one).
 
 ## Log in
 ```powershell
@@ -29,8 +28,8 @@ grep -c greeting ~/robot/kip.log  # greetings so far
 2. Copy this folder to `~/robot/` and `setup_pi.sh` to `~`, then run `sudo bash setup_pi.sh` (frees the GPIO serial
    port for the motors, installs the camera library and OpenCV, reboots).
 3. Make the Python environment: `python3 -m venv --system-site-packages ~/robot/.venv`, then install
-   `dynamixel-sdk`, `mediapipe` and `pyserial` into it with `~/robot/.venv/bin/pip install …`.
+   `dynamixel-sdk`, `ai-edge-litert` and `pyserial` into it with `~/robot/.venv/bin/pip install …`.
 4. Install `kip.service` to `~/.config/systemd/user/`, run `systemctl --user enable --now kip`, and
    `sudo loginctl enable-linger kip6` so it starts at power-up.
 
-Step 3's package list was read from the robot's environment, not from a tested fresh install.
+Step 3's package list comes from what the code imports, not from a tested fresh install.

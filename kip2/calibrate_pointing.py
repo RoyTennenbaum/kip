@@ -28,7 +28,7 @@ from camera import Camera
 from dxl_bus import ButterPortHandler, BAUD, PROTOCOL
 from person_detector import PersonDetector
 
-TURN = 1                                   # motor 1 turns KIP left-right (identify_joints.py)
+TURN = 1                                   # motor 1 turns KIP left-right
 ADDR_CW, ADDR_CCW, ADDR_TORQUE, ADDR_GOAL, ADDR_SPEED, ADDR_POSITION = 6, 8, 24, 30, 32, 36
 TICKS_PER_DEG = 4096 / 360
 FRAME_W = 640
