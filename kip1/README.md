@@ -25,7 +25,7 @@ With Raspberry Pi Imager: **Raspberry Pi OS Lite (64-bit)**, then in the setting
 ```powershell
 cd <repo>\kip1
 & "C:\Windows\System32\OpenSSH\ssh.exe" -i $HOME\.ssh\kip_ed25519 milab-kip-white@192.168.57.32 "mkdir -p ~/kip ~/.config/systemd/user"
-& "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 dance.py dxl_bus.py kip_idle.py milab-kip-white@192.168.57.32:kip/
+& "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 dance.py ..\shared\dxl_bus.py kip_idle.py milab-kip-white@192.168.57.32:kip/
 & "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 kip.service milab-kip-white@192.168.57.32:.config/systemd/user/
 & "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 setup.sh milab-kip-white@192.168.57.32:
 & "C:\Windows\System32\OpenSSH\ssh.exe" -t -i $HOME\.ssh\kip_ed25519 milab-kip-white@192.168.57.32 "bash ~/setup.sh"

@@ -92,6 +92,16 @@ class DxlBus:
         self._send(sid, 0x03, (addr, *data))
         time.sleep(0.002)
 
+    def sync_write(self, name, rows):
+        """One packet for several motors: rows = {id: bytes to write, starting at register `name`}.
+
+        Broadcast, so nobody replies: it returns once the packet is sent and never waits."""
+        size = len(next(iter(rows.values())))
+        params = [REG[name][0], size]
+        for sid, data in rows.items():
+            params += [sid, *data]
+        self._send(0xFE, 0x83, params)
+
 
 def write_verified(bus, sid, name, value, tries=5):
     """Write, then read back until it sticks (writes get no status reply)."""

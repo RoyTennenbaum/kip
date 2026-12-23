@@ -38,8 +38,10 @@ Deploy = scp the changed files, then confirm with `md5sum` on both sides. User-s
 ## shared/
 
 - `choreo.py`: the shared dance timeline. `pose_at(routine, beat_s, t)` (the user's code) says which move and target a robot should be at, t seconds after an agreed start. `test_choreo.py` is its laptop test.
+- `dxl_bus.py`: the motor bus driver (was kip1's). `motors.py`: `Motors`, both motors with the safety rules built in (verified torque on/off, clamped goals, one-packet `send`), plus `catch_stop_signals` / `finish_first`. `test_motors.py` is the laptop test: it runs the real driver against pretend motors.
+- **Migration in progress:** kip1's `dance.py` uses only `dxl_bus.py` so far. kip2 still has its **own** `dxl_bus.py` with the same name: don't copy `shared/dxl_bus.py` to kip2 until its code has moved over, or its service breaks.
 - Coming next: `kip_link.py` (UDP/JSON messages between the robots).
-- Keep it free of hardware imports (no serial, GPIO or SDK), so it runs and tests on the laptop.
+- Only `dxl_bus.py` may import hardware libraries (serial, GPIO), and `test_motors.py` fakes those. Everything must test on the laptop.
 
 ## Two-robot plan (in progress)
 
