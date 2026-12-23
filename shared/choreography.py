@@ -35,9 +35,11 @@ def pose_at(routine, beat_s, t):
              in seconds_left. Because t comes from the clock, it never drifts.
       kip2: feed (turn_frac, bow_frac) to its springs every 1/50 s.
     """
-    
-    # TODO (you): about 10 lines. Hints, in order:
-    #   1. handle t < 0
-    #   2. which loop are we in, and how far into that loop? (divmod is handy)
-    #   3. walk the moves, adding up each move's seconds, until you pass that time
-    raise NotImplementedError
+    if t < 0:
+        return None
+    loop, into_loop = divmod(t, routine_seconds(routine, beat_s))
+    end = 0
+    for i, (turn_frac, bow_frac, beats) in enumerate(routine):
+        end += beats * beat_s             # when does this move end, in seconds?
+        if into_loop < end:   # are we still inside this move?
+            return loop, i, turn_frac, bow_frac, end - into_loop   # seconds left in this move
