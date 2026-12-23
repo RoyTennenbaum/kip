@@ -8,7 +8,7 @@ together (synced dancing, a shared hello to visitors, a "conversation").
 |---|---|---|---|
 | [`kip1/`](kip1/README.md) | **kip1**: Pi 3 A+, `kip1` | dance 30 s in a random style, rest, repeat | `~/kip/` |
 | [`kip2/`](kip2/README.md) | **kip2**: Pi 4B with a camera, `kip2` | dance, notice a person, turn to them, say hello | `~/robot/` |
-| [`shared/`](shared/) | both | code the two robots share (motor driver, dance timeline, later the messages between them) | copied next to each robot's files |
+| [`shared/`](shared/) | both | code the two robots share (motor driver, dance moves and timeline, later the messages between them) | copied next to each robot's files |
 
 Each robot's folder has its own README with setup and everyday commands. The robots have different calibrations
 and behaviours: **never copy one robot's files onto the other**. A robot gets its own folder plus `shared/`.
@@ -21,6 +21,7 @@ are for a Windows laptop on the lab Wi-Fi (`milab_idc`), using the built-in Open
 cd shared
 python3 test_motors.py    # the motor driver, against pretend motors
 python3 test_choreo.py    # the dance timeline (fails until pose_at is written)
+python3 ../kip1/test_dance.py    # kip1's dances and its service
 python3 ../kip2/test_brain.py    # kip2's behaviour: dance, notice, turn, hello, sleep
 ```
 

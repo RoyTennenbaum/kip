@@ -25,7 +25,7 @@ With Raspberry Pi Imager: **Raspberry Pi OS Lite (64-bit)**, then in the setting
 ```powershell
 cd <repo>\kip1
 & "C:\Windows\System32\OpenSSH\ssh.exe" -i $HOME\.ssh\kip_ed25519 milab-kip-white@192.168.57.32 "mkdir -p ~/kip ~/.config/systemd/user"
-& "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 dance.py ..\shared\dxl_bus.py kip_idle.py milab-kip-white@192.168.57.32:kip/
+& "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 dance.py kip_idle.py ..\shared\dxl_bus.py ..\shared\motors.py ..\shared\routines.py milab-kip-white@192.168.57.32:kip/
 & "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 kip.service milab-kip-white@192.168.57.32:.config/systemd/user/
 & "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 setup.sh milab-kip-white@192.168.57.32:
 & "C:\Windows\System32\OpenSSH\ssh.exe" -t -i $HOME\.ssh\kip_ed25519 milab-kip-white@192.168.57.32 "bash ~/setup.sh"
@@ -71,6 +71,7 @@ from the repo root in bash/WSL, not PowerShell, whose `>` changes the file's enc
 ```bash
 cp ~/kip/approved/dance_2026-12-03_groove-approved.py ~/kip/dance.py
 ```
+Today's `dance.py` makes exactly the same moves, and also stops if a motor reports overheating or overload.
 
 ### The `kip` service
 On the robot, after logging in:
@@ -83,7 +84,9 @@ tail -f ~/kip/kip.log           # live log
 ```
 
 ### Deploy a change
-Copy the changed file into `~/kip/`, check it arrived intact, then restart the service:
+The first time after the 2026-12-23 refactor, follow "First deploy of the refactor" in [CLAUDE.md](CLAUDE.md) instead:
+several files have to change together. After that, copy the changed file into `~/kip/` (`dance.py` and `kip_idle.py` are
+in this folder; the driver, motor code and moves are in `..\shared\`), check it arrived intact, then restart the service:
 ```powershell
 & "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 dance.py milab-kip-white@192.168.57.32:kip/
 & "C:\Windows\System32\OpenSSH\ssh.exe" -i $HOME\.ssh\kip_ed25519 milab-kip-white@192.168.57.32 "md5sum ~/kip/dance.py"

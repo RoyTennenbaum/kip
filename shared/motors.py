@@ -19,17 +19,26 @@ What differs between the robots (limits, speeds, poses) stays in each robot's ow
 import signal
 from contextlib import contextmanager
 
-from dxl_bus import write_verified
+from dxl_bus import ALARMS, write_verified
 
 TURN, BOW = 1, 2                    # motor 1 turns KIP left/right, motor 2 bows it
 IDS = (TURN, BOW)
 TICKS_PER_DEG = 4096 / 360
+STOP_ALARMS = (0x04, 0x20)          # overheating, overload
 MULTI_TURN = (4095, 4095)           # both stored limits at 4095 = multi-turn mode: no limits in the motor
 
 
 def signed(value):
     """16-bit register -> signed number (multi-turn positions can be negative)."""
     return value - 0x10000 if value >= 0x8000 else value
+
+
+def stop_alarms(bus):
+    """The alarms that mean "stop moving" in the motors' latest replies, as text ("" = none).
+
+    Voltage and angle-limit alarms don't count: the driver logs them. Alarms are only news after a read."""
+    return ", ".join(f"ID {sid}: {ALARMS[bit]}" for sid, bits in sorted(bus.alarms.items())
+                     for bit in STOP_ALARMS if bits & bit)
 
 
 class Motors:

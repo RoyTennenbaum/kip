@@ -1,8 +1,11 @@
-"""Two pretend MX-28s on a pretend serial port, so the real driver can be tested on the laptop.
+"""Two pretend MX-28s on a pretend serial port, and a pretend clock, so the real driver can be tested on the laptop.
 
 Import this BEFORE dxl_bus or motors: it stands in for the `serial` and `lgpio` libraries. Never deploy it to a robot.
 """
+import contextlib
+import io
 import sys
+import time
 import types
 
 pin = {"level": 0}                  # GPIO18: 1 = the Pi sends, 0 = it listens
@@ -89,3 +92,54 @@ def _connect(turn, bow):
     FakeSerial.motors = {1: turn, 2: bow}
     FakeSerial.lose, FakeSerial.packets = 0, []
     return FakeSerial.motors
+
+
+def goals_while_relaxed():
+    """How many goals were streamed while a motor had torque off."""
+    on, count = {1: 0, 2: 0}, 0
+    for p in FakeSerial.packets:
+        if p[4] == 0x03 and p[5] == 24:
+            on[p[2]] = p[6]
+        count += p[4] == 0x83 and not all(on.values())
+    return count
+
+
+class FakeClock:
+    """While active, time.sleep() returns at once and moves the clock forward instead."""
+    def __init__(self, now=1_800_000_000.0):
+        self.now, self.spin = now, 0.0
+        self.start, self.events = now, []                         # events: (seconds from the start, what to do)
+
+    def sleep(self, seconds):
+        self.now += seconds
+        while self.events and self.now - self.start >= self.events[0][0]:
+            self.events.pop(0)[1]()
+
+    def perf_counter(self):                                       # ends the driver's busy-wait straight away
+        self.spin += 1.0
+        return self.spin
+
+    def __enter__(self):
+        self.real = time.time, time.sleep, time.perf_counter, time.localtime, time.monotonic
+        time.time, time.sleep, time.perf_counter = lambda: self.now, self.sleep, self.perf_counter
+        time.localtime, time.monotonic = lambda: self.real[3](self.now), lambda: self.now
+        return self
+
+    def __exit__(self, *_):
+        time.time, time.sleep, time.perf_counter, time.localtime, time.monotonic = self.real
+
+
+def run_tests(namespace):
+    """Run every test_* function, print one line each, and exit with an error if any failed."""
+    failed = 0
+    for name, test in list(namespace.items()):
+        if name.startswith("test_"):
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    test()
+                print("ok  ", name)
+            except (Exception, KeyboardInterrupt) as err:
+                failed += 1
+                print("FAIL", name, type(err).__name__, err)
+    print("OK" if not failed else f"{failed} failing")
+    sys.exit(failed > 0)

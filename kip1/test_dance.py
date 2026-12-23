@@ -1,0 +1,183 @@
+"""Run on the laptop:  python3 kip1/test_dance.py   (no robot needed; nothing moves).
+
+Runs kip1's real dance.py and kip_idle.py against pretend motors and a pretend clock.
+Not covered: how the real motors move, and real serial timing.
+"""
+import contextlib
+import io
+import os
+import signal
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent / "shared")]          # on the robot all files sit in one folder
+
+from fake_motors import FakeClock, FakeSerial, goals_while_relaxed, kip1_motors, run_tests      # first: fakes serial
+
+import dance                                                      # noqa: E402
+import kip_idle                                                   # noqa: E402
+from motors import BOW, TURN, catch_stop_signals                  # noqa: E402
+
+VOLTAGE, OVERHEATING, OVERLOAD = 0x01, 0x04, 0x20
+
+
+class Show:
+    """Run a program on the pretend clock. events: {seconds from the start: function(show)}, in time order."""
+    def __init__(self, program, events=None, before=lambda m: None, **pose):
+        self.m, out, self.error = kip1_motors(**pose), io.StringIO(), None
+        before(self.m)
+        self.clock = clock = FakeClock()
+        clock.events = [(t, lambda do=do: do(self)) for t, do in (events or {}).items()]
+        self.goals, real_write = [], FakeSerial.write              # (seconds, turn, bow, turn speed, bow speed)
+
+        def spy(serial, pkt):
+            real_write(serial, pkt)
+            if pkt[4] == 0x83:
+                turn, turn_speed, bow, bow_speed = (pkt[k] | pkt[k + 1] << 8 for k in (8, 10, 13, 15))
+                self.goals.append((clock.now - clock.start, turn - (turn >> 15 << 16), bow, turn_speed, bow_speed))
+        handlers = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
+        FakeSerial.write = spy
+        try:
+            with clock, contextlib.redirect_stdout(out):
+                catch_stop_signals()
+                program()
+        except (Exception, KeyboardInterrupt) as err:
+            self.error = err
+        finally:
+            FakeSerial.write = real_write
+            for s, handler in handlers.items():
+                signal.signal(s, handler)
+        self.out, self.seconds = out.getvalue(), clock.now - clock.start
+
+    def rested(self):
+        """Ended in the rest pose with torque confirmed off."""
+        return (self.m[TURN].mem[24] == self.m[BOW].mem[24] == 0 and self.m[BOW].word(30) == dance.REST_BACK
+                and self.out.rstrip().endswith("at rest pose, torque off (verified)"))
+
+
+def once(style="groove"):
+    return lambda: dance.run(style=style, loops=1)
+
+
+def stop(show):
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
+def alarm(bits, sid=BOW):
+    def do(show):
+        show.m[sid].error = bits
+    return do
+
+
+def test_normal_run():
+    for style, (routine, turn_deg, _, beat) in dance.STYLES.items():
+        show = Show(once(style))
+        assert show.error is None and "torque on (verified)" in show.out and show.rested()
+        assert len(show.goals) == len(routine) + 2                # rise + moves + rest
+        for (a, *_), (b, *_), (_, _, beats) in zip(show.goals[1:], show.goals[2:], routine):
+            assert abs(b - a - beats * beat - dance.SEND_GAP_S) < 1e-3
+        assert all(abs(g[1] + 20) <= turn_deg * 4096 / 360 and 1591 <= g[2] <= 3179 for g in show.goals)
+        assert goals_while_relaxed() == 0
+
+
+def test_starting_folded_forward():
+    show = Show(once(), bow=1539)                                 # below BOW_SAFE
+    seconds, _, bow, _, speed = show.goals[0]
+    assert bow == dance.UPRIGHT and speed <= 66                   # up to ~45 deg/s, not a jump
+    assert show.goals[1][0] - seconds > 2.8 and show.rested()
+
+
+def test_stop_mid_dance():
+    show = Show(once(), {8: stop})
+    assert isinstance(show.error, KeyboardInterrupt) and show.rested() and show.seconds < 13
+
+
+def test_second_stop_doesnt_cut_the_cleanup_short():
+    show = Show(once(), {8: stop, 9: stop, 11: stop})
+    assert isinstance(show.error, KeyboardInterrupt) and show.rested()
+    assert 12 < show.seconds < 15                                 # the full 4 s rest; kip.service allows 15 s
+
+
+def test_failed_torque_on_sends_no_goals():
+    show = Show(once(), before=lambda m: m[BOW].stuck.add(24))
+    assert isinstance(show.error, IOError) and show.goals == [] and "torque on (verified)" not in show.out
+    assert show.m[TURN].mem[24] == show.m[BOW].mem[24] == 0
+
+
+def test_verified_is_only_printed_when_true():
+    show = Show(once(), {8: lambda show: show.m[TURN].stuck.add(24)})
+    assert "torque off (verified)" not in show.out and "torque-off not confirmed" in show.out
+
+
+def test_serious_alarm_stops_the_dance_quickly():
+    for bits in (OVERLOAD, OVERHEATING, OVERLOAD | VOLTAGE):
+        for sid in (TURN, BOW):
+            for at in (1, 8.02, 8.1, 14.7):                       # the first one is during the rise
+                show = Show(once(), {at: alarm(bits, sid)})
+                assert show.error is None and "stopping" in show.out and show.rested()
+                assert show.goals[-1][0] - at < 0.35, (bits, sid, at, show.goals[-1][0])
+
+
+def test_voltage_and_angle_alarms_are_only_logged():
+    show, plain = Show(once(), {8: alarm(VOLTAGE | 0x02)}), Show(once())
+    assert "MOTOR ALARM: ID 2: voltage" in show.out and show.rested() and show.goals == plain.goals
+
+
+def test_doesnt_start_with_an_alarm_or_too_hot():
+    show = Show(once(), before=lambda m: setattr(m[BOW], "error", OVERLOAD))
+    assert "not dancing" in show.out and show.goals == [] and show.error is None
+    show = Show(once(), before=lambda m: m[TURN].mem.__setitem__(43, 65))
+    assert "too hot" in show.out and show.goals == [] and show.error is None
+
+
+def test_getting_hot_stops_after_the_loop():
+    show = Show(lambda: dance.run(120, "groove"), {8: lambda show: show.m[TURN].mem.__setitem__(43, 65)})
+    assert "loop 1 done" in show.out and "getting hot" in show.out and "loop 2" not in show.out and show.rested()
+
+
+def test_lost_replies_dont_change_the_timing():
+    def silent(show):                                             # the bow motor stops answering during the moves
+        show.m[BOW].mute.add(43)
+
+    def answers(show):
+        show.m[BOW].mute.clear()
+    assert Show(once(), {8: silent, 12: answers}).goals == Show(once()).goals
+
+
+def test_multi_turn_setup_is_verified():
+    def one_turn(m):
+        m[TURN].mem[6:10] = bytes([0, 0, 0xFF, 0x0F])             # limits 0..4095
+    show = Show(once(), before=one_turn, turn=100)
+    assert show.m[TURN].word(6) == show.m[TURN].word(8) == 4095 and show.rested()
+
+    def refuses(m):
+        one_turn(m)
+        m[TURN].stuck.add(6)
+    show = Show(once(), before=refuses, turn=100)
+    assert isinstance(show.error, IOError) and show.goals == []
+
+
+# --- the service ---
+def test_idle_dances_rests_and_stops_cleanly():
+    show = Show(kip_idle.main, {150: stop})
+    assert show.error is None and show.out.count("dance ") >= 2 and "stopped" in show.out
+    assert show.m[TURN].mem[24] == show.m[BOW].mem[24] == 0 and goals_while_relaxed() == 0
+
+
+def test_idle_waits_for_the_alarm_to_clear():
+    show = Show(kip_idle.main, {300: alarm(0), 400: stop},
+                before=lambda m: setattr(m[BOW], "error", OVERLOAD))
+    assert show.goals and show.goals[0][0] >= 300 and show.out.count("overload: resting until") == 1
+
+
+def test_idle_cools_down():
+    def temp(value):
+        return lambda show: show.m[TURN].mem.__setitem__(43, value)
+    show = Show(kip_idle.main, {200: temp(55), 300: temp(49), 400: stop},
+                before=lambda m: m[TURN].mem.__setitem__(43, 62))
+    assert show.goals[0][0] >= 300 and show.out.count("resting until under") == 1
+
+
+if __name__ == "__main__":
+    run_tests(globals())

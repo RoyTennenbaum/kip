@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""KIP dances: expressive moves that don't rock the base.
+"""KIP dances: expressive moves that don't rock the base. The moves themselves are in routines.py (shared/).
 
 Styles:
   basic  - sway, nods, look left/right with a bob, wiggle, dip (turn +-25 deg, bow +-10 deg)
@@ -17,86 +17,29 @@ Safety:
 - Bow dances around UPRIGHT (not wherever KIP was left), clamped to the measured safe range.
 - Turn: clamped to +-turn_deg around where KIP faces at start (multi-turn mode, because KIP's
   home sits on the motor's 0/4095 seam).
-- On any exit (end, Ctrl-C, SIGTERM, error): turn back to start, bow to a slight lean-back
-  rest, torque off (verified).
+- An overheating or overload alarm from a motor stops the dance within about 0.3 s.
+- On any exit (end, alarm, Ctrl-C, SIGTERM, error): turn back to start, bow to a slight lean-back
+  rest, torque off (verified). A second stop signal can't cut that short.
 Usage: python3 dance.py [seconds|once] [style]
 """
 import math
-import signal
 import sys
 import time
 
 from dxl_bus import DxlBus, write_verified
+from motors import BOW, IDS, MULTI_TURN, TICKS_PER_DEG, TURN, Motors, catch_stop_signals, finish_first, stop_alarms
+from routines import BASIC, GROOVE
 
-TURN, BOW = 1, 2
-TICKS_PER_DEG = 4096 / 360
 UPRIGHT = 3002                  # bow motor when KIP stands straight (forward bow = lower numbers)
 REST_BACK = 3150                # end pose: slight lean back, settles there safely with torque off
 BOW_SAFE = (1591, 3179)         # hand-measured bow range
 MAX_SPEED = {TURN: 400, BOW: 120}  # ~273 deg/s turn, ~82 deg/s bow
 ACCEL = {TURN: 60, BOW: 10}        # x 8.583 deg/s^2: turn ~515 (snappy), bow ~86 (smooth)
+START_SPEED = 30                # speed cap while torque comes on
 TEMP_STOP = 65                  # deg C
-
-
-def clamp(v, lo, hi):
-    return max(lo, min(hi, v))
-
-
-def speed_for(sid, dist_ticks, seconds):
-    # MX-28 speed unit 0.114 rpm = 7.78 ticks/s; never send 0 (= full speed)
-    return int(clamp(abs(dist_ticks) / max(seconds, 0.05) / 7.78, 5, MAX_SPEED[sid]))
-
-
-def sync_goals(bus, goals):
-    """goals: {id: (position, speed)} -> one SYNC_WRITE to Goal Position + Moving Speed."""
-    params = [30, 4]
-    for sid, (pos, spd) in goals.items():
-        pos &= 0xFFFF                     # multi-turn goals may be negative (two's complement)
-        params += [sid, pos & 0xFF, pos >> 8, spd & 0xFF, spd >> 8]
-    bus._send(0xFE, 0x83, params)
-    time.sleep(0.003)
-
-
-def signed(v):
-    return v - 0x10000 if v >= 0x8000 else v
-
-
-# Moves: (turn fraction, bow fraction, beats). Bow: + = lean forward/down, - = lean back/up.
-BASIC = [
-    (-1, 0, 1), (1, 0, 2), (-1, 0, 2), (0, 0, 1),                                   # sway
-    (0, 1, 0.5), (0, -0.6, 0.5), (0, 1, 0.5), (0, -0.6, 0.5), (0, 0, 1),            # nod twice
-    (-0.8, 0.5, 1), (-0.8, -0.5, 0.5), (-0.8, 0.5, 0.5),                            # look left, bob
-    (0.8, 0.5, 1.5), (0.8, -0.5, 0.5), (0.8, 0.5, 0.5),                             # look right, bob
-    (-0.3, 0, 0.25), (0.3, 0, 0.25), (-0.3, 0, 0.25), (0.3, 0, 0.25), (0, 0, 0.5),  # wiggle
-    (0, 1, 1), (0, -1, 1.5), (0, 0, 1),                                             # dip and back
-]
-
-
-def _ellipse(steps=10, beats_per_step=0.4, turn_frac=0.9, bow_frac=0.5):
-    """Head roll: turn and bow trace an ellipse together."""
-    return [(turn_frac * math.cos(2 * math.pi * i / steps), bow_frac * math.sin(2 * math.pi * i / steps),
-             beats_per_step) for i in range(1, steps + 1)]
-
-
-GROOVE = (
-    # 1. "huh?": quick look left, look right, then rise up tall
-    [(-0.6, 0, 0.75), (0.6, 0, 0.75), (0, -0.6, 1.5)]
-    # 2. turn hits on the beat with a small head accent each time
-    + [(-0.8, 0.3, 0.5), (-0.8, 0, 0.5), (0.8, 0.3, 1), (0.8, 0, 0.5)] * 2
-    # 3. groove step: body swings side to side, head bobs with it
-    + [(-0.6, 0.35, 0.75), (0.6, 0, 0.75)] * 4
-    # 4. freeze... then a surprised snap to the right, lean back, hold
-    + [(0, 0, 0.75), (0, 0, 1.5), (1, -0.5, 0.6), (1, -0.5, 1)]
-    # 5. head roll one way, then the other
-    + _ellipse() + [(t, -b, d) for t, b, d in _ellipse()]
-    # 6. robot: ticking turn steps with tiny pauses, left to right
-    + [(-0.25 * k, 0, 0.3) for k in range(1, 5)] + [(-1, 0, 0.4)]
-    + [(-1 + 0.5 * k, 0.1 * (k % 2), 0.3) for k in range(1, 5)] + [(1, 0, 0.4)]
-    # 7. shimmy (turn only, so the base stays put)
-    + [(-0.2, 0, 0.25), (0.2, 0, 0.25)] * 6
-    # 8. finale: fast sweep across the floor, rise up proud, deep bow, back up
-    + [(-1, 0.6, 1.25), (1, 0.6, 2), (0, -0.6, 1.5), (0, -0.6, 0.5), (0, 1, 1.75), (0, 1, 1), (0, 0, 1.75)]
-)
+SEND_GAP_S = 0.003              # quiet time on the bus after each goal packet
+ALARM_CHECK_S = 0.25            # look for motor alarms this often during a move...
+ALARM_ROOM_S = 0.06             # ...unless the move ends sooner than this (two unanswered reads take ~45 ms)
 
 # style -> (routine, turn_deg, bow_deg, beat seconds)
 STYLES = {
@@ -105,11 +48,40 @@ STYLES = {
 }
 
 
-def stop_on_sigterm():
-    def handler(*_):
-        raise KeyboardInterrupt
-    signal.signal(signal.SIGTERM, handler)
-    signal.signal(signal.SIGINT, signal.default_int_handler)
+class MotorAlarm(Exception):
+    """A motor reports overheating or overload."""
+
+
+def speed_for(sid, dist_ticks, seconds):
+    # MX-28 speed unit 0.114 rpm = 7.78 ticks/s; never send 0 (= full speed)
+    return int(max(5, min(MAX_SPEED[sid], abs(dist_ticks) / max(seconds, 0.05) / 7.78)))
+
+
+def ensure_multi_turn(bus):
+    """The turn motor must be in multi-turn mode (stored in the motor, so normally it already is)."""
+    if (bus.read(TURN, "cw_limit"), bus.read(TURN, "ccw_limit")) == MULTI_TURN:
+        return
+    for name, value in (("torque_enable", 0), ("cw_limit", 4095), ("ccw_limit", 4095)):
+        if not write_verified(bus, TURN, name, value):
+            raise IOError(f"motor {TURN}: couldn't switch to multi-turn mode ({name} not confirmed)")
+    time.sleep(0.25)
+
+
+def wait(bus, seconds):
+    """Wait out a move, watching for alarms. The motors do the move by themselves, so reading here stalls nothing,
+    and the wait ends on time however long the reads took."""
+    end = time.monotonic() + SEND_GAP_S + seconds
+    time.sleep(SEND_GAP_S)
+    while (left := end - time.monotonic()) > 0:
+        if left > ALARM_ROOM_S:
+            for s in IDS:
+                try:
+                    bus.read(s, "temperature", tries=1)     # any reply carries the alarm bits
+                except IOError:
+                    pass                                    # one lost reply is normal; a dead motor fails at loop end
+            if alarms := stop_alarms(bus):
+                raise MotorAlarm(alarms)
+        time.sleep(max(0.0, min(ALARM_CHECK_S, end - time.monotonic())))
 
 
 def run(secs=30, style="basic", loops=None):
@@ -117,43 +89,36 @@ def run(secs=30, style="basic", loops=None):
     still ends in the rest pose with torque off, then propagates to the caller."""
     routine, turn_deg, bow_deg, beat = STYLES[style]
     with DxlBus() as bus:
-        if (bus.read(TURN, "cw_limit"), bus.read(TURN, "ccw_limit")) != (4095, 4095):
-            bus.write(TURN, "torque_enable", 0)
-            bus.write(TURN, "cw_limit", 4095)
-            bus.write(TURN, "ccw_limit", 4095)
-            time.sleep(0.25)
-
-        start = {s: signed(bus.read(s, "present_position")) for s in (TURN, BOW)}
-        temps = {s: bus.read(s, "temperature") for s in (TURN, BOW)}
+        ensure_multi_turn(bus)
+        motors = Motors(bus)
+        start = motors.positions()
+        temps = motors.temperatures()
         print(f"start pose {start}, temps {temps}", flush=True)
         if max(temps.values()) >= TEMP_STOP:
             print("too hot, not dancing")
             return
+        if alarms := stop_alarms(bus):
+            print(f"motor alarm ({alarms}), not dancing", flush=True)
+            return
         t_amp, b_amp = int(turn_deg * TICKS_PER_DEG), int(bow_deg * TICKS_PER_DEG)
-        t_c, b_c = start[TURN], UPRIGHT
+        motors.set_limits(TURN, start[TURN] - t_amp, start[TURN] + t_amp)
+        motors.set_limits(BOW, *BOW_SAFE)
         cur = dict(start)
 
         def move(t_off, b_off, dur):
-            tg = clamp(t_c + t_off, t_c - t_amp, t_c + t_amp)
-            bg = clamp(b_c + b_off, *BOW_SAFE)
-            sync_goals(bus, {TURN: (tg, speed_for(TURN, tg - cur[TURN], dur)),
-                             BOW: (bg, speed_for(BOW, bg - cur[BOW], dur))})
-            cur[TURN], cur[BOW] = tg, bg
-            time.sleep(dur)
+            goal = {TURN: motors.clamp(TURN, start[TURN] + t_off), BOW: motors.clamp(BOW, UPRIGHT + b_off)}
+            motors.send(goal, {s: speed_for(s, goal[s] - cur[s], dur) for s in IDS})
+            cur.update(goal)
+            wait(bus, dur)
 
+        torque_is_on = False
         try:
-            for s in (TURN, BOW):                          # safe torque-on, every step verified
-                ok = (write_verified(bus, s, "moving_speed", 30)
-                      and write_verified(bus, s, "goal_acceleration", ACCEL[s])
-                      and write_verified(bus, s, "goal_position", start[s] & 0xFFFF)
-                      and write_verified(bus, s, "torque_enable", 1))
-                if not ok:
-                    raise IOError(f"motor {s}: torque-on not confirmed, not moving")
+            motors.torque_on(START_SPEED, ACCEL)               # every step verified; relaxes both if one fails
+            torque_is_on = True
             print(f"torque on (verified); style {style}", flush=True)
 
             # rise smoothly to upright first (KIP may have been left folded far forward)
-            rise_s = max(2.0, abs(UPRIGHT - start[BOW]) / TICKS_PER_DEG / 45)
-            move(0, 0, rise_s)
+            move(0, 0, max(2.0, abs(UPRIGHT - start[BOW]) / TICKS_PER_DEG / 45))
 
             t_end = math.inf if loops else time.time() + secs
             loop = 0
@@ -163,23 +128,27 @@ def run(secs=30, style="basic", loops=None):
                         break
                     move(int(tf * t_amp), int(bf * b_amp), beats * beat)
                 loop += 1
-                temps = {s: bus.read(s, "temperature") for s in (TURN, BOW)}
+                temps = motors.temperatures()
                 print(f"loop {loop} done, temps {temps}", flush=True)
                 if max(temps.values()) >= TEMP_STOP:
                     print("getting hot, stopping")
                     break
+        except MotorAlarm as alarm:
+            print(f"motor alarm ({alarm}), stopping", flush=True)
         finally:
-            try:
-                sync_goals(bus, {TURN: (start[TURN], 40), BOW: (REST_BACK, 30)})
-                time.sleep(4)
-            finally:
-                ok = {s: write_verified(bus, s, "torque_enable", 0) for s in (TURN, BOW)}
-                print("at rest pose, torque off (verified)" if all(ok.values())
-                      else f"WARNING: torque-off not confirmed: {ok}", flush=True)
+            with finish_first():
+                try:
+                    if torque_is_on:
+                        motors.send({TURN: start[TURN], BOW: REST_BACK}, {TURN: 40, BOW: 30})
+                        time.sleep(4)
+                finally:
+                    where = "at rest pose" if torque_is_on else "not moved"
+                    print(f"{where}, torque off (verified)" if motors.torque_off()
+                          else "WARNING: torque-off not confirmed", flush=True)
 
 
 def main():
-    stop_on_sigterm()
+    catch_stop_signals()
     arg = sys.argv[1] if len(sys.argv) > 1 else "30"
     style = sys.argv[2] if len(sys.argv) > 2 else "basic"
     if style not in STYLES:

@@ -4,6 +4,7 @@
 - Dances DANCE_S seconds in a random style (dance.run: ends at rest pose, torque off).
 - Rests a random REST_S seconds with torque off between loops.
 - If a motor reaches HOT_C it rests until both are back under COOL_C.
+- If a motor reports overheating or overload it rests until the alarm is gone (an overload may need a power cycle).
 - Stops cleanly on SIGTERM (systemctl --user stop kip): pose restored, torque off.
 """
 import random
@@ -11,6 +12,7 @@ import time
 
 import dance
 from dxl_bus import DxlBus
+from motors import IDS, catch_stop_signals, stop_alarms
 
 DANCE_S = 30
 REST_S = (20, 60)
@@ -22,29 +24,33 @@ def log(*a):
     print(time.strftime("%Y-%m-%d %H:%M:%S"), *a, flush=True)
 
 
-def temps():
+def check_motors():
+    """({id: temperature}, serious alarms as text)."""
     with DxlBus() as bus:
-        return {s: bus.read(s, "temperature") for s in (dance.TURN, dance.BOW)}
+        return {s: bus.read(s, "temperature") for s in IDS}, stop_alarms(bus)
 
 
 def main():
-    dance.stop_on_sigterm()
+    catch_stop_signals()
     log("kip_idle starting")
     try:
         time.sleep(BOOT_DELAY_S)          # let the motors power up with the Pi
-        n = 0
+        n, resting = 0, None
         while True:
             try:
-                t = temps()
+                t, alarms = check_motors()
             except IOError as e:
                 log("motor read failed, retrying in 10 s:", e)
                 time.sleep(10)
                 continue
-            if max(t.values()) >= HOT_C:
-                log(f"hot {t}, resting until under {COOL_C} C")
-                while max(temps().values()) >= COOL_C:
-                    time.sleep(30)
+            why = alarms or (f"hot {t}" if max(t.values()) >= (COOL_C if resting else HOT_C) else None)
+            if why:
+                if why != resting and (alarms or not resting):
+                    log(f"{why}: resting until under {COOL_C} C with no alarm")
+                resting = why
+                time.sleep(60 if alarms else 30)
                 continue
+            resting = None
             n += 1
             style = random.choice(list(dance.STYLES))
             log(f"dance {n} ({style}), temps {t}")

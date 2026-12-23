@@ -3,7 +3,7 @@
 Raspberry Pi 4 Model B with a camera, `kip2.local`, seen at 192.168.56.208 (DHCP, MAC e4:5f:01:21:3d:57), Raspberry Pi OS 13 Trixie. Same Butter HAT + two MX-28s as kip1. This folder mirrors the robot's `~/robot/` (plus `shared/` once deployed). Project-wide rules (safety, reaching the robots) are in the root CLAUDE.md.
 
 - Login: user `kip6`, same key as kip1 (`$KEY`). In the `sudo` group; sudo needs the user's password.
-- This folder started as a byte-for-byte copy of the robot (2026-12-20, checksums verified) and is now being **refactored to match kip1's structure**, so the repo is ahead of the robot until the next deploy. See "First deploy of the refactor" below. Not in the repo: `.venv/`, caches, `kip.log`, and camera photos (`snapshots/`, `*.jpg`, which may show people: never commit those).
+- This folder started as a byte-for-byte copy of the robot (2026-12-20, checksums verified) and was then **refactored to match kip1's structure** (2026-12-23), so the repo is ahead of the robot until the next deploy. See "First deploy of the refactor" below. Not in the repo: `.venv/`, caches, `kip.log`, and camera photos (`snapshots/`, `*.jpg`, which may show people: never commit those).
 - `kip.service` is installed at `~/.config/systemd/user/kip.service` on the robot; `setup.sh` (on the robot: `~/setup_pi.sh`) is the one-time sudo setup: `miniuart-bt` + `enable_uart`, serial console off, picamera2 + OpenCV.
 
 ## Running

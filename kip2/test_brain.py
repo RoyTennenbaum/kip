@@ -17,7 +17,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "shared")]          # on the robot all files sit in one folder
 
-from fake_motors import FakeSerial, kip2_motors                   # first: it replaces serial and lgpio
+from fake_motors import FakeClock, goals_while_relaxed, kip2_motors, run_tests                   # first: it replaces serial and lgpio
 
 
 class FakeCamera:
@@ -49,31 +49,6 @@ from spring import Spring                                         # noqa: E402
 HELLO = json.loads(kip_brain.HELLO.read_text())
 DT = 1 / kip_brain.RATE
 REAL_LOCALTIME, REAL_STRFTIME = time.localtime, time.strftime
-
-
-class FakeClock:
-    """While active, time.sleep() returns at once and moves the clock forward instead."""
-    def __init__(self, now=1_800_000_000.0):
-        self.now, self.spin = now, 0.0
-        self.start, self.events = now, []                         # events: (seconds from the start, what to do)
-
-    def sleep(self, seconds):
-        self.now += seconds
-        while self.events and self.now - self.start >= self.events[0][0]:
-            self.events.pop(0)[1]()
-
-    def perf_counter(self):                                       # ends the driver's busy-wait straight away
-        self.spin += 1.0
-        return self.spin
-
-    def __enter__(self):
-        self.real = time.time, time.sleep, time.perf_counter, time.localtime
-        time.time, time.sleep, time.perf_counter = lambda: self.now, self.sleep, self.perf_counter
-        time.localtime = lambda: REAL_LOCALTIME(self.now)
-        return self
-
-    def __exit__(self, *_):
-        time.time, time.sleep, time.perf_counter, time.localtime = self.real
 
 
 class FakeEyes:
@@ -216,15 +191,6 @@ class Show:
     def relaxed(self):
         return self.m[TURN].mem[24] == self.m[BOW].mem[24] == 0
 
-    def goals_while_relaxed(self):
-        """How many goals were streamed while a motor had torque off."""
-        on, count = {TURN: 0, BOW: 0}, 0
-        for p in FakeSerial.packets:
-            if p[4] == 0x03 and p[5] == 24:
-                on[p[2]] = p[6]
-            count += p[4] == 0x83 and not all(on.values())
-        return count
-
 
 def stop(show):
     os.kill(os.getpid(), signal.SIGTERM)
@@ -321,31 +287,31 @@ def test_failed_torque_on_after_cooling_exits():
         show.m[BOW].stuck.add(24)
     show = Show(600, events={30: heat, 100: cool_but_broken})
     assert "cooled to" in show.out and isinstance(show.error, IOError)
-    assert show.relaxed() and show.goals_while_relaxed() == 0
+    assert show.relaxed() and goals_while_relaxed() == 0
 
 
 def test_failed_torque_on_after_sleeping_exits():
     show = Show(600, asleep=(60, 200), events={150: lambda show: show.m[BOW].stuck.add(24)})
     assert "waking up" in show.out and isinstance(show.error, IOError)
-    assert show.relaxed() and show.goals_while_relaxed() == 0
+    assert show.relaxed() and goals_while_relaxed() == 0
 
 
 # --- 4. stopping while relaxed ---
 def test_stop_while_asleep_sends_no_goals():
     show = Show(900, asleep=(60, 800), events={300: stop})
     assert show.error is None and "SLEEPING" in show.out and show.seconds < 340
-    assert show.relaxed() and show.goals_while_relaxed() == 0
+    assert show.relaxed() and goals_while_relaxed() == 0
 
 
 def test_stop_while_cooling_sends_no_goals():
     show = Show(900, events={30: heat, 300: stop})
     assert show.error is None and "resting" in show.out and show.seconds < 340
-    assert show.relaxed() and show.goals_while_relaxed() == 0
+    assert show.relaxed() and goals_while_relaxed() == 0
 
 
 def test_stop_at_night_after_a_reboot():
     show = Show(900, asleep=(-60, 800), events={300: stop})
-    assert show.error is None and show.relaxed() and show.goals_while_relaxed() == 0
+    assert show.error is None and show.relaxed() and goals_while_relaxed() == 0
 
 
 def test_spring_arrives_without_overshoot():
@@ -386,15 +352,4 @@ def test_stuck_camera_process_is_killed():
 
 
 if __name__ == "__main__":
-    failed = 0
-    for name, test in list(globals().items()):
-        if name.startswith("test_"):
-            try:
-                with contextlib.redirect_stdout(io.StringIO()):
-                    test()
-                print("ok  ", name)
-            except (Exception, KeyboardInterrupt) as err:
-                failed += 1
-                print("FAIL", name, type(err).__name__, err)
-    print("OK" if not failed else f"{failed} failing")
-    sys.exit(failed > 0)
+    run_tests(globals())

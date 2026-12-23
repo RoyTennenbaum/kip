@@ -14,13 +14,26 @@ systemctl --user start kip
 
 When running a dance, verify the output contains `torque on (verified)` and ends with `torque off (verified)`.
 
+## First deploy of the refactor (all at once, the user present)
+
+1. Compare the robot's `md5sum`s of `dance.py`, `kip_idle.py` and `dxl_bus.py` with `git show f7cfd13:kip1/<file> | md5sum`. If one differs, bring that change into the repo first.
+2. Stop the service, then save a copy: `cp -a ~/kip ~/kip-before-refactor`.
+3. Copy together to `~/kip/`: `kip1/dance.py`, `kip1/kip_idle.py`, `shared/dxl_bus.py`, `shared/motors.py`, `shared/routines.py`.
+4. `cd ~/kip && python3 dxl_bus.py` (read-only): both motors answer, no `MOTOR ALARM`.
+5. With the user watching: `timeout 60 python3 -u dance.py once groove`. It should look like the approved groove. Watch which way the "bow" leans too: `routines.py` has that as unconfirmed.
+6. Stop it halfway once (Ctrl-C): it must go to the rest pose and print `torque off (verified)`. Then start the service.
+
+`kip.service` is unchanged. To go back: stop the service, `cp ~/kip-before-refactor/*.py ~/kip/`, start it. (The extra files left behind do no harm.)
+
 ## Architecture
 
 - `dxl_bus.py` (in `shared/`): the whole driver (no Dynamixel SDK). Protocol 1.0 on `/dev/ttyAMA0` @ 57600. The bus is half-duplex through a 74HC244 buffer: **BCM GPIO18 HIGH = send, LOW = listen**, switched back LOW after a timed busy-wait of `len*10/baud + 100µs`. Do not replace this with `ser.flush()`: it returns too late and every reply is lost (looks like dead hardware). `REG` maps names to MX-28 control-table `(address, size)`. Uses system `python3-serial` and `python3-lgpio`.
-- Status Return Level is 1: plain `write()` gets no reply and can be silently lost. Anything that matters goes through `write_verified()` (write, read back, retry).
-- `dance.py`: motion library + CLI. Routines are data: lists of `(turn_frac, bow_frac, beats)` scaled by `STYLES[style] = (routine, turn_deg, bow_deg, beat_s)`; `sync_goals()` sends both motors in one SYNC_WRITE. `run()` enforces the safety pattern: temp check → verified speed/accel/goal/torque-on (raises if not confirmed) → slow rise to `UPRIGHT` → every goal clamped → `finally`: turn back to start, bow to `REST_BACK`, verified torque off. Keep new motion inside this pattern.
-- `kip_idle.py` + `kip.service`: systemd user service (installed at `~/.config/systemd/user/kip.service`): random-style 30 s dance, rest 20–60 s, cool-down at 60 °C, SIGTERM → clean rest. Logs to `~/kip/kip.log`. Linger enabled 2026-12-20.
-- Approved version: the git tag `groove-approved` (groove tested and approved on the robot 2026-12-03); restore with `git show groove-approved:dance.py > kip1/dance.py` (in that commit the file is at the top level). The robot keeps its own frozen copy in `~/kip/approved/`; don't edit it.
+- Status Return Level is 1: plain `write()` gets no reply and can be silently lost. Anything that matters goes through `write_verified()` (write, read back, retry), which `Motors` in `motors.py` (in `shared/`) uses for everything but motion.
+- `dance.py`: motion library + CLI. Routines are data in `shared/routines.py`: lists of `(turn_frac, bow_frac, beats)` scaled by `STYLES[style] = (routine, turn_deg, bow_deg, beat_s)`. `run()` enforces the safety pattern: temp and alarm check → verified speed/accel/goal/torque-on (raises and relaxes both if not confirmed) → slow rise to `UPRIGHT` → every goal clamped, both motors in one packet → `finally`: turn back to start, bow to `REST_BACK`, verified torque off, protected from a second stop signal. Keep new motion inside this pattern.
+- Motor alarms: overheating or overload stops the dance within ~0.3 s (normal cleanup), and `kip_idle.py` won't start a dance until it's gone; an overload may need a power cycle. `wait()` reads both motors every 0.25 s during a move. That doesn't touch the motion: the motors carry out a move by themselves, and the wait still ends on time. Voltage and angle-limit alarms are only logged.
+- `test_dance.py`: laptop test (`python3 kip1/test_dance.py`) of `dance.py` and `kip_idle.py` with pretend motors and clock.
+- `kip_idle.py` + `kip.service`: systemd user service (installed at `~/.config/systemd/user/kip.service`): random-style 30 s dance, rest 20–60 s, cool-down at 60 °C (until under 50 °C), SIGTERM → clean rest. Logs to `~/kip/kip.log`. Linger enabled 2026-12-20.
+- Approved version: the git tag `groove-approved` (groove tested and approved on the robot 2026-12-03); restore with `git show groove-approved:dance.py > kip1/dance.py` (in that commit the file is at the top level). The refactored `dance.py` sends exactly the same goals and speeds at the same times (compared on the laptop 2026-12-23). The approved file still runs with today's `shared/` and `kip_idle.py`, but doesn't stop on motor alarms. The robot keeps its own frozen copy in `~/kip/approved/`; don't edit it.
 - `setup.sh`: one-time OS setup the user runs (sudo asks once): UART freed via `miniuart-bt`, serial console off, venv.
 - Deleted from the repo, recoverable: bring-up diagnostics (`probe_*.py`, `find_*.py` incl. the hand-measuring `find_limits.py`, `dxl_ping.py`) via `git show 3248757:<file>`; `old-card/` (boot files from the original Butter SD card) via `50f7e10`. Copies of the diagnostics may still be in `~/kip/` on the robot.
 
