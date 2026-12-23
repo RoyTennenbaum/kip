@@ -21,9 +21,11 @@ import signal
 import time
 from pathlib import Path
 
-import dance_moves
-from follow_person import Perception, Spring, load_model
-from kip_motors import Motors, TURN, BODY, TICKS_PER_DEG
+import dance
+from dxl_bus import DxlBus
+from motors import BOW, TICKS_PER_DEG, TURN, Motors, catch_stop_signals
+from perception import Perception, load_model
+from spring import Spring
 
 RATE = 50
 NOTICE_AFTER = 0.5        # seconds a person must be seen before KIP reacts (learner's choice)
@@ -34,15 +36,17 @@ TURN_TIMEOUT = 2.5        # don't turn for longer than this before greeting
 SLEEP_AT, WAKE_AT = "21:00", "07:00"   # the learner's schedule: dance all day, sleep at night
 MAX_TEMP = 65             # rest (torque off) at this temperature...
 COOL_TEMP = 55            # ...and resume once both motors are back down to this
-HELLO = Path.home() / "robot" / "gestures" / "hello.json"
+HELLO = Path(__file__).with_name("gestures") / "hello.json"
+MOTOR_SPEED = 400         # the motors' own speed cap: only a safety net, the springs shape the motion
+NO_RAMP = {TURN: 0, BOW: 0}   # no acceleration ramp in the motors, for the same reason
 
 # spring settings per state and motor: (omega, max speed deg/s, max accel deg/s^2)
 FEEL = {
-    "DANCING": {TURN: (25, 80, 500), BODY: (25, 60, 400)},
-    "TURNING": {TURN: (8, 90, 300),  BODY: (8, 60, 300)},
-    # while greeting, the turn motor keeps following the person smoothly (like follow_person),
+    "DANCING": {TURN: (25, 80, 500), BOW: (25, 60, 400)},
+    "TURNING": {TURN: (8, 90, 300),  BOW: (8, 60, 300)},
+    # while greeting, the turn motor keeps following the person smoothly (see perception.py),
     # and the bow motor plays the recorded gesture faithfully
-    "HELLO":   {TURN: (8, 90, 300),  BODY: (25, 180, 1500)},
+    "HELLO":   {TURN: (8, 90, 300),  BOW: (25, 180, 1500)},
 }
 STILL_THERE = 1.0         # while greeting, follow the person if seen within this many seconds
 
@@ -51,11 +55,11 @@ class Brain:
     def __init__(self, motors, eyes, hello):
         self.motors, self.eyes, self.hello = motors, eyes, hello
         here = motors.positions()
-        low, high = motors.limits[BODY]
+        low, high = motors.limits[BOW]
         upright = hello["body_positions"][0]                       # the pose the learner started the hello from
-        swing = dance_moves.MAX_SWING[BODY]
+        swing = dance.MAX_SWING[BOW]
         self.upright = max(low + swing, min(high - swing, upright))
-        self.springs = {TURN: Spring(here[TURN]), BODY: Spring(here[BODY])}
+        self.springs = {TURN: Spring(here[TURN]), BOW: Spring(here[BOW])}
         self.facing = float(here[TURN])                            # where the dance is centred
         self.armed = True                                          # may greet the next person
         self.seen_since = None                                     # start of the current sighting
@@ -97,8 +101,8 @@ class Brain:
             if self.armed and steady:
                 self.enter("TURNING")
                 return self.targets(now)
-            _, off = dance_moves.offsets(t)
-            return {TURN: self.facing + off[TURN], BODY: self.upright + off[BODY]}
+            _, off = dance.offsets(t)
+            return {TURN: self.facing + off[TURN], BOW: self.upright + off[BOW]}
 
         if self.state == "TURNING":
             goal = self.eyes.target
@@ -106,7 +110,7 @@ class Brain:
             if (near and t > 0.3) or t > TURN_TIMEOUT:
                 self.enter("HELLO")
                 return self.targets(now)
-            return {TURN: goal, BODY: self.upright}
+            return {TURN: goal, BOW: self.upright}
 
         if self.state == "HELLO":
             i = int(t * self.hello["rate"])
@@ -116,24 +120,20 @@ class Brain:
                 return self.targets(now)
             if now - self.eyes.last_seen < STILL_THERE:
                 self.aim = self.eyes.target                          # keep looking at the person, live
-            return {TURN: self.aim + self.hello["turn_offsets"][i], BODY: self.hello["body_positions"][i]}
+            return {TURN: self.aim + self.hello["turn_offsets"][i], BOW: self.hello["body_positions"][i]}
 
     def tick(self, now, dt):
         goal = self.targets(now)
-        self.motors.send({i: self.springs[i].step(goal[i], dt) for i in (TURN, BODY)})
-
-
-def stop_on_sigterm(signum, frame):
-    raise KeyboardInterrupt
+        self.motors.send({i: self.springs[i].step(goal[i], dt) for i in (TURN, BOW)})
 
 
 def settle(motors, brain, seconds=1.5):
     """Glide gently to upright, facing where KIP is now (before relaxing the motors)."""
     for s in brain.springs.values():
         s.omega, s.max_v, s.max_a = 6, 40 * TICKS_PER_DEG, 200 * TICKS_PER_DEG
-    rest = {TURN: brain.springs[TURN].pos, BODY: brain.upright}
+    rest = {TURN: brain.springs[TURN].pos, BOW: brain.upright}
     for _ in range(int(seconds * RATE)):
-        motors.send({i: brain.springs[i].step(rest[i], 1 / RATE) for i in (TURN, BODY)})
+        motors.send({i: brain.springs[i].step(rest[i], 1 / RATE) for i in (TURN, BOW)})
         time.sleep(1 / RATE)
 
 
@@ -155,13 +155,13 @@ def glide(motors, brain, goal, seconds, omega=3.0, speed=20, accel=60):
     for s in brain.springs.values():
         s.omega, s.max_v, s.max_a = omega, speed * TICKS_PER_DEG, accel * TICKS_PER_DEG
     for _ in range(int(seconds * RATE)):
-        motors.send({i: brain.springs[i].step(goal[i], 1 / RATE) for i in (TURN, BODY)})
+        motors.send({i: brain.springs[i].step(goal[i], 1 / RATE) for i in (TURN, BOW)})
         time.sleep(1 / RATE)
 
 
 def sleep_pose(motors, brain):
-    low, _ = motors.limits[BODY]
-    return {TURN: brain.springs[TURN].pos, BODY: max(low + 50, brain.upright - 450)}   # a ~40 deg bow
+    low, _ = motors.limits[BOW]
+    return {TURN: brain.springs[TURN].pos, BOW: max(low + 50, brain.upright - 450)}   # a ~40 deg bow
 
 
 def wait_until_cool(motors):
@@ -170,7 +170,7 @@ def wait_until_cool(motors):
     while True:
         try:
             temps = motors.temperatures()
-        except RuntimeError:
+        except IOError:
             temps = None
         if temps and max(temps.values()) <= COOL_TEMP:
             print(f"{time.strftime('%H:%M:%S')}     cooled to {temps} C: waking up", flush=True)
@@ -185,11 +185,11 @@ if __name__ == "__main__":
     ap.add_argument("--sleep-at", default=SLEEP_AT, help="HH:MM[:SS] local time to fall asleep")
     ap.add_argument("--wake-at", default=WAKE_AT, help="HH:MM[:SS] local time to wake up")
     args = ap.parse_args()
-    signal.signal(signal.SIGTERM, stop_on_sigterm)
-    signal.signal(signal.SIGINT, signal.default_int_handler)
+    catch_stop_signals()
 
     hello = json.loads(HELLO.read_text())
-    motors = Motors()
+    bus = DxlBus()
+    motors = Motors(bus)
     if asleep_now(args.sleep_at, args.wake_at):                 # e.g. the Pi rebooted at night
         motors.torque_off()
         print(f"{time.strftime('%H:%M:%S')}  started during sleep hours: sleeping until {args.wake_at}", flush=True)
@@ -199,7 +199,7 @@ if __name__ == "__main__":
     if max(temps.values()) >= MAX_TEMP:
         print(f"Motors too warm at start {temps} C.", flush=True)
         wait_until_cool(motors)
-    here = motors.torque_on()
+    here = motors.torque_on(MOTOR_SPEED, NO_RAMP)
     eyes = Perception(load_model(), here[TURN])
     eyes.start()
     brain = Brain(motors, eyes, hello)
@@ -223,10 +223,10 @@ if __name__ == "__main__":
                     break
                 # --- wake up: torque on where it lies, straighten up slowly, eyes on, dance ---
                 print(f"{time.strftime('%H:%M:%S')}  waking up", flush=True)
-                here = motors.torque_on()
-                for i in (TURN, BODY):
+                here = motors.torque_on(MOTOR_SPEED, NO_RAMP)
+                for i in (TURN, BOW):
                     brain.springs[i].pos, brain.springs[i].vel = float(here[i]), 0.0
-                glide(motors, brain, {TURN: here[TURN], BODY: brain.upright}, seconds=4)
+                glide(motors, brain, {TURN: here[TURN], BOW: brain.upright}, seconds=4)
                 eyes = Perception(load_model(), brain.springs[TURN].pos)
                 eyes.start()
                 brain.eyes, brain.armed = eyes, True
@@ -236,8 +236,8 @@ if __name__ == "__main__":
             brain.tick(now, min(now - last, 0.1) or 1 / RATE)
             last = now
             # check temperatures only between dance loops (a read can stall the loop ~50 ms)
-            if brain.state == "DANCING" and int((now - brain.t0) // dance_moves.LOOP_SECONDS) > dance_loops:
-                dance_loops = int((now - brain.t0) // dance_moves.LOOP_SECONDS)
+            if brain.state == "DANCING" and int((now - brain.t0) // dance.LOOP_SECONDS) > dance_loops:
+                dance_loops = int((now - brain.t0) // dance.LOOP_SECONDS)
                 try:
                     temps = motors.temperatures()
                     print(f"{time.strftime('%H:%M:%S')}     temperatures {temps} C", flush=True)
@@ -245,13 +245,13 @@ if __name__ == "__main__":
                         print(f"{time.strftime('%H:%M:%S')}     motors warm {temps} C: resting", flush=True)
                         settle(motors, brain)
                         wait_until_cool(motors)
-                        here = motors.torque_on()
-                        for i in (TURN, BODY):
+                        here = motors.torque_on(MOTOR_SPEED, NO_RAMP)
+                        for i in (TURN, BOW):
                             brain.springs[i].pos, brain.springs[i].vel = float(here[i]), 0.0
                         brain.enter("DANCING")
                         dance_loops, last, next_tick = 0, time.time(), time.time()
                         continue
-                except RuntimeError:
+                except IOError:
                     pass
             if brain.state != "DANCING":
                 dance_loops = 0
@@ -268,5 +268,5 @@ if __name__ == "__main__":
         except Exception as err:                                  # noqa: BLE001 - still relax the motors
             print(f"warning while settling: {err}", flush=True)
         motors.torque_off()
-        motors.close()
+        bus.close()
         print("KIP relaxed.", flush=True)

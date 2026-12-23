@@ -22,6 +22,11 @@ REG = {
     "goal_acceleration": (73, 1),   # 0 = no limit; unit ~8.583 deg/s^2
 }
 
+# Error byte of a status reply. An alarm describes the motor's condition and the data in the reply is still good;
+# the other bits mean our packet was rejected.
+ALARMS = {0x01: "voltage out of range", 0x02: "angle limit", 0x04: "overheating", 0x20: "overload"}
+ALARM_LOG_S = 60                    # print each motor's alarm at most this often
+
 
 def _chk(body):
     return (~sum(body)) & 0xFF
@@ -30,6 +35,8 @@ def _chk(body):
 class DxlBus:
     def __init__(self, port="/dev/ttyAMA0", baud=57_600, dir_pin=18):
         self.baud, self.dir_pin = baud, dir_pin
+        self.alarms = {}                    # {id: alarm bits in its latest reply}, 0 = none
+        self._alarm_printed = {}            # {(id, bit): when}
         self.ser = serial.Serial(port, baud, timeout=0.02)
         self.h = lgpio.gpiochip_open(0)
         lgpio.gpio_claim_output(self.h, dir_pin, 0)
@@ -70,9 +77,18 @@ class DxlBus:
         pkt = buf[i:i + want]
         if _chk(pkt[2:-1]) != pkt[-1]:
             raise IOError(f"ID {sid}: bad checksum {pkt.hex(' ')}")
-        if pkt[4]:
+        self._note_alarms(sid, pkt[4])
+        if pkt[4] & ~sum(ALARMS):
             raise IOError(f"ID {sid}: error byte 0x{pkt[4]:02x}")
         return pkt[5:-1]
+
+    def _note_alarms(self, sid, error):
+        self.alarms[sid] = error & sum(ALARMS)
+        now = time.monotonic()
+        for bit, name in ALARMS.items():
+            if error & bit and now - self._alarm_printed.get((sid, bit), -ALARM_LOG_S) >= ALARM_LOG_S:
+                self._alarm_printed[sid, bit] = now
+                print(f"MOTOR ALARM: ID {sid}: {name}", flush=True)
 
     def read(self, sid, name, tries=3):
         addr, size = REG[name]

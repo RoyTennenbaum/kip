@@ -25,10 +25,11 @@ grep -c greeting ~/robot/kip.log  # greetings so far
 
 ## Set up from scratch (outline)
 1. Flash Raspberry Pi OS (64-bit) with hostname `kip2`, user `kip6`, the lab Wi-Fi and SSH on.
-2. Copy this folder to `~/robot/` and `setup_pi.sh` to `~`, then run `sudo bash setup_pi.sh` (frees the GPIO serial
+2. Copy this folder plus `dxl_bus.py` and `motors.py` from `../shared/` to `~/robot/`, all in one folder, and
+   `setup.sh` to `~`, then run `sudo bash setup.sh` (frees the GPIO serial
    port for the motors, installs the camera library and OpenCV, reboots).
 3. Make the Python environment: `python3 -m venv --system-site-packages ~/robot/.venv`, then install
-   `dynamixel-sdk`, `ai-edge-litert` and `pyserial` into it with `~/robot/.venv/bin/pip install …`.
+   `ai-edge-litert` and `pyserial` into it with `~/robot/.venv/bin/pip install …`.
 4. Install `kip.service` to `~/.config/systemd/user/`, run `systemctl --user enable --now kip`, and
    `sudo loginctl enable-linger kip6` so it starts at power-up.
 

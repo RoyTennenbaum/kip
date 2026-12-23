@@ -2,93 +2,27 @@
 
 Tests the real dxl_bus.py and motors.py against two pretend MX-28s on a pretend serial port.
 """
+import contextlib
+import io
 import os
 import signal
-import sys
-import types
 
-pin = {"level": 0}                  # GPIO18: 1 = the Pi sends, 0 = it listens
+from fake_motors import FakeSerial, kip1_motors, kip2_motors          # first: it replaces serial and lgpio
 
-
-class FakeMotor:
-    def __init__(self, cw, ccw, position):
-        self.mem = bytearray(80)
-        for addr, value in ((6, cw), (8, ccw), (36, position & 0xFFFF)):
-            self.mem[addr:addr + 2] = value.to_bytes(2, "little")
-        self.mem[43], self.mem[73] = 40, 7          # 40 C, acceleration 7
-        self.stuck = set()                          # addresses that ignore writes
-
-    def word(self, addr):
-        return self.mem[addr] | self.mem[addr + 1] << 8
-
-    def store(self, addr, data):
-        if addr in self.stuck:
-            return
-        if addr == 30:                              # refuses goals outside its stored limits
-            low, high = self.word(6), self.word(8)
-            if (low, high) != (4095, 4095) and not low <= data[0] | data[1] << 8 <= high:
-                return
-        self.mem[addr:addr + len(data)] = data
-
-
-class FakeSerial:
-    motors, lose, packets = {}, 0, []
-
-    def __init__(self, *_, **__):
-        self.inbox = b""
-
-    def reset_input_buffer(self):
-        self.inbox = b""
-
-    def close(self):
-        pass
-
-    def read(self, n):
-        assert pin["level"] == 0, "read while GPIO18 is still set to send"
-        out, self.inbox = self.inbox[:n], self.inbox[n:]
-        return out
-
-    def write(self, pkt):
-        assert pin["level"] == 1, "wrote without setting GPIO18 to send"
-        assert pkt[:2] == b"\xff\xff" and pkt[3] == len(pkt) - 4 and sum(pkt[2:]) & 0xFF == 0xFF, "bad packet"
-        FakeSerial.packets.append(bytes(pkt))
-        if FakeSerial.lose:
-            FakeSerial.lose -= 1
-            return
-        sid, inst, params = pkt[2], pkt[4], pkt[5:-1]
-        if inst == 0x02:                            # READ: the only instruction that gets a reply
-            data = self.motors[sid].mem[params[0]:params[0] + params[1]]
-            body = bytes([sid, len(data) + 2, 0, *data])
-            self.inbox = b"\xff\xff" + body + bytes([~sum(body) & 0xFF])
-        elif inst == 0x03:                          # WRITE
-            self.motors[sid].store(params[0], params[1:])
-        elif inst == 0x83:                          # SYNC_WRITE
-            addr, size = params[:2]
-            for k in range(2, len(params), size + 1):
-                self.motors[params[k]].store(addr, params[k + 1:k + 1 + size])
-
-
-sys.modules["serial"] = types.SimpleNamespace(Serial=FakeSerial)
-sys.modules["lgpio"] = types.SimpleNamespace(
-    gpiochip_open=lambda _: 0, gpio_claim_output=lambda *_: 0, gpio_free=lambda *_: 0,
-    gpiochip_close=lambda _: 0, gpio_write=lambda _h, _p, level: pin.update(level=level))
-
-from dxl_bus import DxlBus                                                              # noqa: E402
-from motors import BOW, TURN, Motors, catch_stop_signals, finish_first                  # noqa: E402
+from dxl_bus import DxlBus
+from motors import BOW, TURN, Motors, catch_stop_signals, finish_first
 
 NO_RAMP = {TURN: 0, BOW: 0}
 
 
-def kip2(turn=2000, bow=2200):
-    FakeSerial.motors = {TURN: FakeMotor(1037, 3668, turn), BOW: FakeMotor(959, 2406, bow)}
-    FakeSerial.lose, FakeSerial.packets = 0, []
-    return Motors(DxlBus()), FakeSerial.motors
+def kip2(**pose):
+    m = kip2_motors(**pose)
+    return Motors(DxlBus()), m
 
 
-def kip1(turn=-20, bow=3150):
-    FakeSerial.motors = {TURN: FakeMotor(4095, 4095, turn), BOW: FakeMotor(0, 4095, bow)}
-    FakeSerial.lose, FakeSerial.packets = 0, []
-    return Motors(DxlBus()), FakeSerial.motors
+def kip1(**pose):
+    m = kip1_motors(**pose)
+    return Motors(DxlBus()), m
 
 
 def raises(kind, fn):
@@ -180,6 +114,35 @@ def test_stop_signal_waits_for_cleanup():
             done.append(True)
     assert raises(KeyboardInterrupt, cleanup) and done
     assert raises(KeyboardInterrupt, lambda: os.kill(os.getpid(), signal.SIGTERM))      # handler is back
+
+
+def test_alarm_keeps_the_reading_and_logs_once():
+    motors, m = kip2()
+    m[BOW].error, m[BOW].mem[43] = 0x04, 82         # overheating
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        temps = [motors.temperatures()[BOW] for _ in range(50)]
+    assert set(temps) == {82} and motors.bus.alarms == {TURN: 0, BOW: 0x04}
+    assert out.getvalue() == "MOTOR ALARM: ID 2: overheating\n"
+    m[BOW].error = 0
+    motors.temperatures()
+    assert motors.bus.alarms[BOW] == 0
+
+
+def test_alarm_doesnt_block_torque_off():
+    motors, m = kip2()
+    motors.torque_on(400, NO_RAMP)
+    m[BOW].error = 0x20                             # overload
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert motors.torque_off() and torque(m) == (0, 0)
+
+
+def test_rejected_packet_is_still_an_error():
+    motors, m = kip2()
+    for error in (0x08, 0x10, 0x40, 0x44):          # range, checksum, instruction, instruction + overheating
+        m[BOW].error = error
+        with contextlib.redirect_stdout(io.StringIO()):
+            assert raises(IOError, motors.temperatures), hex(error)
 
 
 for name, test in list(globals().items()):

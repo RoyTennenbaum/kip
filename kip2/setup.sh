@@ -1,6 +1,6 @@
 #!/bin/bash
-# One-time admin setup for kip6-pi (Raspberry Pi 4B, Raspberry Pi OS 13 Trixie).
-# Run once on the Pi:  sudo bash setup_pi.sh
+# One-time admin setup for kip2 (Raspberry Pi 4B, Raspberry Pi OS 13 Trixie).
+# Run once on the Pi:  sudo bash setup.sh
 # It reboots the Pi at the end.
 set -euo pipefail
 

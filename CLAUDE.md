@@ -14,7 +14,7 @@ Code for MiLab's two lab-owned KIP robots. Each is a Raspberry Pi with a Butter 
 
 Names (rebranded 2026-12-20: KIP white → **kip1**, kip6 → **kip2**). The robots' **login usernames keep their old names on purpose**: `milab-kip-white` on kip1, `kip6` on kip2 (renaming the only admin account risks a lockout, and kip2's service hard-codes `/home/kip6/robot`). Hostnames are `kip1`/`kip2` (done 2026-12-20 with `shared/set_hostname.sh`, verified to survive reboots: it also pins the name in cloud-init's `/etc/cloud/templates/hosts.debian.tmpl`, because cloud-init rewrites `/etc/hosts` from a cached old-name config at every boot). `kip1.local` / `kip2.local` resolve from the laptop's Windows ssh.exe and between the robots; the IPs below also still work. Old names remain in git history and in kip2's mirrored code (unchanged on purpose).
 
-Deploy rule: a robot gets its own folder **plus** `shared/`, all flat in one directory on the robot (so `import choreo` just works). Never copy one robot's files to the other: the drivers and calibrations differ. On the laptop, run `shared/` tests from inside `shared/`.
+Deploy rule: a robot gets its own folder **plus** `shared/`, all flat in one directory on the robot (so `import choreo` just works). Never copy one robot's files to the other: the calibrations and behaviours differ, and both have a `dance.py`. Leave `test_*.py` and `fake_motors.py` on the laptop. On the laptop, run `shared/` tests from inside `shared/`.
 
 ## Reaching the robots
 
@@ -38,10 +38,10 @@ Deploy = scp the changed files, then confirm with `md5sum` on both sides. User-s
 ## shared/
 
 - `choreo.py`: the shared dance timeline. `pose_at(routine, beat_s, t)` (the user's code) says which move and target a robot should be at, t seconds after an agreed start. `test_choreo.py` is its laptop test.
-- `dxl_bus.py`: the motor bus driver (was kip1's). `motors.py`: `Motors`, both motors with the safety rules built in (verified torque on/off, clamped goals, one-packet `send`), plus `catch_stop_signals` / `finish_first`. `test_motors.py` is the laptop test: it runs the real driver against pretend motors.
-- **Migration in progress:** kip1's `dance.py` uses only `dxl_bus.py` so far. kip2 still has its **own** `dxl_bus.py` with the same name: don't copy `shared/dxl_bus.py` to kip2 until its code has moved over, or its service breaks.
+- `dxl_bus.py`: the motor bus driver (was kip1's). A motor alarm (overheating, overload, voltage, angle limit) keeps the reading and prints `MOTOR ALARM`, at most once a minute per motor and alarm; `bus.alarms` holds the latest bits. `motors.py`: `Motors`, both motors with the safety rules built in (verified torque on/off, clamped goals, one-packet `send`), plus `catch_stop_signals` / `finish_first`. Laptop tests: `test_motors.py` here and `kip2/test_brain.py`, both running the real code against the pretend motors in `fake_motors.py`.
+- **Migration in progress:** kip1's `dance.py` uses only `dxl_bus.py` so far. In the repo kip2 is fully on the shared code, but the **robot still runs its old code** until the deploy in kip2/CLAUDE.md: copying `shared/dxl_bus.py` there on its own breaks its service.
 - Coming next: `kip_link.py` (UDP/JSON messages between the robots).
-- Only `dxl_bus.py` may import hardware libraries (serial, GPIO), and `test_motors.py` fakes those. Everything must test on the laptop.
+- Only `dxl_bus.py` may import hardware libraries (serial, GPIO), and `fake_motors.py` stands in for those. Everything must test on the laptop.
 
 ## Two-robot plan (in progress)
 
