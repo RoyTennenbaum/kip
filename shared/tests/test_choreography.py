@@ -1,7 +1,11 @@
-"""Run on the laptop:  python3 shared/test_choreo.py   (prints OK when pose_at is right)."""
+"""Run on the laptop:  python3 shared/tests/test_choreography.py   (prints OK when pose_at is right)."""
 import math
+import sys
+from pathlib import Path
 
-from choreo import pose_at, routine_seconds
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from choreography import pose_at, routine_seconds
 
 # A tiny routine: 3 moves of 1 + 2 + 1 beats, at 0.5 s per beat = 2.0 s per loop.
 R = [(-1, 0, 1), (1, 0.5, 2), (0, 0, 1)]

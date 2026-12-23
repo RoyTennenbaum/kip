@@ -1,12 +1,12 @@
 """Calibrate pointing: which turn-motor position makes KIP face a person seen at pixel x?
 
 Run in your own terminal, holding the laptop:
-    ssh -t kip6@192.168.56.208 'cd ~/robot && .venv/bin/python calibrate_pointing.py'
+    ssh -t kip6@192.168.56.208 'cd ~/robot && .venv/bin/python -m tools.calibrate_pointing'
 
 Stand where the camera sees ALL of you (not cut off at the frame edge). Use the keys to turn
 KIP until it faces you, then press Enter to record. Do this at 3-5 spots from the left edge of
 the camera's view to the right edge. Press q to finish: two models are fitted and compared,
-and the better one is saved to ~/robot/pointing_calibration.json.
+and the better one is saved to ~/robot/data/pointing_calibration.json.
 
 Keys:  a / d  turn ~3 deg     A / D  turn ~10 deg     Enter  record     u  undo last     q  finish
 """
@@ -22,11 +22,11 @@ from collections import deque
 
 import numpy as np
 
-from camera import Camera
 from dxl_bus import DxlBus
 from motors import TICKS_PER_DEG, TURN, Motors
-from perception import CALIBRATION as OUT, FRAME_W
-from person_detector import PersonDetector
+from vision.camera import Camera
+from vision.perception import CALIBRATION as OUT, FRAME_W
+from vision.person_detector import PersonDetector
 
 
 def fit_models(xs, ms):

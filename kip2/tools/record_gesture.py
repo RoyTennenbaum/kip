@@ -1,13 +1,13 @@
 """Teach KIP a gesture by moving it with your hands (kinesthetic teaching).
 
 Run in your own terminal:
-    ssh -t kip6@192.168.56.208 'cd ~/robot && .venv/bin/python record_gesture.py hello'
+    ssh -t kip6@192.168.56.208 'cd ~/robot && .venv/bin/python -m tools.record_gesture hello'
 
 1. Torque is off. Put KIP in the pose it should START the gesture from, facing the person.
 2. Press Enter, perform the gesture with your hands, press Enter again to stop.
 3. KIP replays it once. Then: s = save, r = replay again, a = record again, q = quit without saving.
 
-Saved to ~/robot/gestures/<name>.json:
+Saved to ~/robot/data/gestures/<name>.json:
   turn motor: relative to the start (so the gesture can be aimed at any person),
   body motor: absolute (its posture is part of the gesture).
 """
@@ -27,7 +27,7 @@ RATE = 50
 SMOOTH = 5                         # moving average over 5 samples (0.1 s): removes hand tremor
 STILL_TICKS = 6                    # trim stillness at the start/end (movement under ~0.5 deg)
 NAME = sys.argv[1] if len(sys.argv) > 1 else "hello"
-OUT = Path(__file__).with_name("gestures") / f"{NAME}.json"
+OUT = Path(__file__).resolve().parents[1] / "data" / "gestures" / f"{NAME}.json"
 
 
 def record(motors):

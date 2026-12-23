@@ -1,4 +1,4 @@
-"""Run on the laptop:  python3 kip1/test_dance.py   (no robot needed; nothing moves).
+"""Run on the laptop:  python3 kip1/tests/test_dance.py   (no robot needed; nothing moves).
 
 Runs kip1's real dance.py and kip_idle.py against pretend motors and a pretend clock.
 Not covered: how the real motors move, and real serial timing.
@@ -10,8 +10,9 @@ import signal
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE.parent / "shared")]          # on the robot all files sit in one folder
+KIP1 = Path(__file__).resolve().parents[1]
+SHARED = KIP1.parent / "shared"                                   # on the robot, shared/*.py sits next to dance.py
+sys.path[:0] = [str(KIP1), str(SHARED), str(SHARED / "tests")]
 
 from fake_motors import FakeClock, FakeSerial, goals_while_relaxed, kip1_motors, run_tests      # first: fakes serial
 

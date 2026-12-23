@@ -23,7 +23,7 @@ import cv2
 import numpy as np
 from ai_edge_litert.interpreter import Interpreter
 
-MODEL = Path(__file__).with_name("models") / "efficientdet_lite0_int8.tflite"
+MODEL = Path(__file__).resolve().parents[1] / "data" / "models" / "efficientdet_lite0_int8.tflite"
 SCORE_THRESHOLD = 0.5      # lower: sees more people but also "ghosts"; higher: misses real people
 NMS_IOU = 0.5              # boxes overlapping the best one by more than this are duplicates
 PERSON = 0                 # class index of "person" in the model's labels.txt

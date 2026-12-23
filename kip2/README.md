@@ -23,14 +23,22 @@ tail -f ~/robot/kip.log         # live log: state changes, greetings, temperatur
 grep -c greeting ~/robot/kip.log  # greetings so far
 ```
 
+## Tools you run by hand
+Stop the service first, then on the robot, from `~/robot`:
+```bash
+.venv/bin/python -m tools.live_view             # the camera with the detector's boxes, in a browser
+.venv/bin/python -m tools.record_gesture hello  # teach a new hello by moving KIP by hand (KIP moves!)
+.venv/bin/python -m tools.calibrate_pointing    # which way to turn for a person at each spot (KIP moves!)
+```
+
 ## Set up from scratch (outline)
 1. Flash Raspberry Pi OS (64-bit) with hostname `kip2`, user `kip6`, the lab Wi-Fi and SSH on.
-2. Copy this folder plus `dxl_bus.py` and `motors.py` from `../shared/` to `~/robot/`, all in one folder, and
-   `setup.sh` to `~`, then run `sudo bash setup.sh` (frees the GPIO serial
+2. Copy `kip_brain.py`, `dance.py`, `spring.py`, `vision/`, `tools/` and `data/` to `~/robot/`, with `dxl_bus.py` and
+   `motors.py` from `../shared/` next to `kip_brain.py`. Copy `setup/setup.sh` to `~`, then run `sudo bash setup.sh` (frees the GPIO serial
    port for the motors, installs the camera library and OpenCV, reboots).
 3. Make the Python environment: `python3 -m venv --system-site-packages ~/robot/.venv`, then install
    `ai-edge-litert` and `pyserial` into it with `~/robot/.venv/bin/pip install …`.
-4. Install `kip.service` to `~/.config/systemd/user/`, run `systemctl --user enable --now kip`, and
+4. Install `setup/kip.service` to `~/.config/systemd/user/`, run `systemctl --user enable --now kip`, and
    `sudo loginctl enable-linger kip6` so it starts at power-up.
 
 Step 3's package list comes from what the code imports, not from a tested fresh install.

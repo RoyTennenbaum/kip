@@ -10,13 +10,13 @@ import signal
 import time
 from pathlib import Path
 
-from camera import Camera
 from motors import TICKS_PER_DEG
-from person_detector import PersonDetector
+from vision.camera import Camera
+from vision.person_detector import PersonDetector
 
 FRAME_W = 640
 HYSTERESIS_DEG = 1.5     # ignore target changes smaller than this (detector jitter)
-CALIBRATION = Path(__file__).with_name("pointing_calibration.json")
+CALIBRATION = Path(__file__).resolve().parents[1] / "data" / "pointing_calibration.json"
 
 
 def load_model(path=CALIBRATION):

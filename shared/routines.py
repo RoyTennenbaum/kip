@@ -1,4 +1,4 @@
-"""The dances as pure data, for BOTH robots: lists of moves (turn_frac, bow_frac, beats), see choreo.py.
+"""The dances as pure data, for BOTH robots: lists of moves (turn_frac, bow_frac, beats), see choreography.py.
 
 Each robot scales the fractions to its own degrees and beat length (kip1: STYLES in its dance.py).
 

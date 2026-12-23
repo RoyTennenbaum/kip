@@ -2,7 +2,7 @@
 
 Raspberry Pi 3 A+, hostname `kip1`, last-known address `192.168.57.32` on the lab Wi-Fi
 (if it changed, use `kip1.local`). It runs `kip_idle.py`: dance 30 s in a random style, rest 20–60 s,
-repeat. This folder is copied to `~/kip/` on the robot.
+repeat. Its code goes in `~/kip/` on the robot, all in one folder (`tests/` stays on the laptop).
 
 Commands below are for **PowerShell on a Windows laptop** on the lab Wi-Fi, run from this `kip1` folder of the repo.
 
@@ -26,8 +26,8 @@ With Raspberry Pi Imager: **Raspberry Pi OS Lite (64-bit)**, then in the setting
 cd <repo>\kip1
 & "C:\Windows\System32\OpenSSH\ssh.exe" -i $HOME\.ssh\kip_ed25519 milab-kip-white@192.168.57.32 "mkdir -p ~/kip ~/.config/systemd/user"
 & "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 dance.py kip_idle.py ..\shared\dxl_bus.py ..\shared\motors.py ..\shared\routines.py milab-kip-white@192.168.57.32:kip/
-& "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 kip.service milab-kip-white@192.168.57.32:.config/systemd/user/
-& "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 setup.sh milab-kip-white@192.168.57.32:
+& "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 setup\kip.service milab-kip-white@192.168.57.32:.config/systemd/user/
+& "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 setup\setup.sh milab-kip-white@192.168.57.32:
 & "C:\Windows\System32\OpenSSH\ssh.exe" -t -i $HOME\.ssh\kip_ed25519 milab-kip-white@192.168.57.32 "bash ~/setup.sh"
 ```
 `setup.sh` asks for the robot password once. It updates the OS, frees the GPIO serial port for the motors

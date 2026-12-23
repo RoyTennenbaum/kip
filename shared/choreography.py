@@ -35,6 +35,7 @@ def pose_at(routine, beat_s, t):
              in seconds_left. Because t comes from the clock, it never drifts.
       kip2: feed (turn_frac, bow_frac) to its springs every 1/50 s.
     """
+    
     # TODO (you): about 10 lines. Hints, in order:
     #   1. handle t < 0
     #   2. which loop are we in, and how far into that loop? (divmod is handy)

@@ -1,8 +1,8 @@
 """Live view of KIP's camera, with the person detector's boxes, in a web browser.
 
-Run on the Pi:  ~/robot/.venv/bin/python ~/robot/live_view.py [minutes]   (default 10, then it stops)
+Run on the Pi:  cd ~/robot && .venv/bin/python -m tools.live_view [minutes]   (default 10, then it stops)
 Open:           http://192.168.56.208:8080
-Stop early:     Ctrl+C or  pkill -f live_view.py
+Stop early:     Ctrl+C or  pkill -f tools.live_view
 Don't run it together with kip_brain.py: only one program can use the camera.
 Anyone on the same Wi-Fi can open the page while it runs, which is why it stops by itself.
 """
@@ -13,8 +13,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import cv2
 
-from camera import Camera
-from person_detector import PersonDetector, draw
+from vision.camera import Camera
+from vision.person_detector import PersonDetector, draw
 
 MINUTES = float(sys.argv[1]) if len(sys.argv) > 1 else 10
 PORT = 8080

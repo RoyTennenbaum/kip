@@ -10,11 +10,13 @@ Code for MiLab's two lab-owned KIP robots. Each is a Raspberry Pi with a Butter 
 |---|---|---|---|
 | `kip1/` | kip1, Pi 3 A+, `kip1` @ 192.168.57.32 | `~/kip/` | [kip1/CLAUDE.md](kip1/CLAUDE.md) |
 | `kip2/` | kip2, Pi 4B + camera, `kip2` @ 192.168.56.208 (DHCP) | `~/robot/` | [kip2/CLAUDE.md](kip2/CLAUDE.md) |
-| `shared/` | both | copied flat into each robot's folder | below |
+| `shared/` | both | its `.py` files, next to each robot's main program | below |
 
-Names (rebranded 2026-12-20: KIP white → **kip1**, kip6 → **kip2**). The robots' **login usernames keep their old names on purpose**: `milab-kip-white` on kip1, `kip6` on kip2 (renaming the only admin account risks a lockout, and kip2's service hard-codes `/home/kip6/robot`). Hostnames are `kip1`/`kip2` (done 2026-12-20 with `shared/set_hostname.sh`, verified to survive reboots: it also pins the name in cloud-init's `/etc/cloud/templates/hosts.debian.tmpl`, because cloud-init rewrites `/etc/hosts` from a cached old-name config at every boot). `kip1.local` / `kip2.local` resolve from the laptop's Windows ssh.exe and between the robots; the IPs below also still work. Old names remain in git history.
+Each of the three folders is laid out the same way: code that runs at the top, `tests/` (laptop only), `setup/` (one-time setup and the service file). kip2 also has `vision/` (camera, detector, pointing), `tools/` (programs run by hand) and `data/` (model, calibration, recorded gestures).
 
-Deploy rule: a robot gets its own folder **plus** `shared/`, all flat in one directory on the robot (so `import choreo` just works). Never copy one robot's files to the other: the calibrations and behaviours differ, and both have a `dance.py`. Leave `test_*.py` and `fake_motors.py` on the laptop. On the laptop, run `shared/` tests from inside `shared/`.
+Names (rebranded 2026-12-20: KIP white → **kip1**, kip6 → **kip2**). The robots' **login usernames keep their old names on purpose**: `milab-kip-white` on kip1, `kip6` on kip2 (renaming the only admin account risks a lockout, and kip2's service hard-codes `/home/kip6/robot`). Hostnames are `kip1`/`kip2` (done 2026-12-20 with `shared/setup/set_hostname.sh`, verified to survive reboots: it also pins the name in cloud-init's `/etc/cloud/templates/hosts.debian.tmpl`, because cloud-init rewrites `/etc/hosts` from a cached old-name config at every boot). `kip1.local` / `kip2.local` resolve from the laptop's Windows ssh.exe and between the robots; the IPs below also still work. Old names remain in git history.
+
+Deploy rule: a robot gets its own folder, with the same subfolders, **plus** `shared/*.py` directly next to its main program (so `import choreography` just works). Never copy one robot's files to the other: the calibrations and behaviours differ, and both have a `dance.py`. `tests/` stays on the laptop; `setup/` files go where each README says. Run all tests from the repo root: `for t in */tests/test_*.py; do python3 $t; done`.
 
 ## Reaching the robots
 
@@ -37,9 +39,9 @@ Deploy = scp the changed files, then confirm with `md5sum` on both sides. User-s
 
 ## shared/
 
-- `choreo.py`: the shared dance timeline. `pose_at(routine, beat_s, t)` (the user's code) says which move and target a robot should be at, t seconds after an agreed start. `test_choreo.py` is its laptop test.
-- `dxl_bus.py`: the motor bus driver (was kip1's). A motor alarm (overheating, overload, voltage, angle limit) keeps the reading and prints `MOTOR ALARM`, at most once a minute per motor and alarm; `bus.alarms` holds the latest bits, and `motors.stop_alarms(bus)` picks out the ones that mean "stop moving" (overheating, overload). `motors.py`: `Motors`, both motors with the safety rules built in (verified torque on/off, clamped goals, one-packet `send`), plus `catch_stop_signals` / `finish_first`. Laptop tests: `test_motors.py` here, `kip1/test_dance.py` and `kip2/test_brain.py`, all running the real code against the pretend motors and clock in `fake_motors.py`.
-- `routines.py`: the dances as pure data (`BASIC`, `GROOVE`), in `choreo.py`'s format. Each robot scales them itself. Which way bow + leans is unconfirmed; see its docstring.
+- `choreography.py`: the shared dance timeline. `pose_at(routine, beat_s, t)` (the user's code) says which move and target a robot should be at, t seconds after an agreed start. `tests/test_choreography.py` is its laptop test.
+- `dxl_bus.py`: the motor bus driver (was kip1's). A motor alarm (overheating, overload, voltage, angle limit) keeps the reading and prints `MOTOR ALARM`, at most once a minute per motor and alarm; `bus.alarms` holds the latest bits, and `motors.stop_alarms(bus)` picks out the ones that mean "stop moving" (overheating, overload). `motors.py`: `Motors`, both motors with the safety rules built in (verified torque on/off, clamped goals, one-packet `send`), plus `catch_stop_signals` / `finish_first`. Laptop tests: `shared/tests/test_motors.py`, `kip1/tests/test_dance.py` and `kip2/tests/test_brain.py`, all running the real code against the pretend motors and clock in `shared/tests/fake_motors.py`.
+- `routines.py`: the dances as pure data (`BASIC`, `GROOVE`), in `choreography.py`'s format. Each robot scales them itself. Which way bow + leans is unconfirmed; see its docstring.
 - **Neither robot has the refactored code yet.** In the repo both are fully on the shared code; the robots still run what they had on 2026-12-20. The first deploy is all at once per robot, with the user present: see "First deploy of the refactor" in each robot's CLAUDE.md. Copying `shared/dxl_bus.py` to kip2 on its own breaks its service.
 - Coming next: `kip_link.py` (UDP/JSON messages between the robots).
 - Only `dxl_bus.py` may import hardware libraries (serial, GPIO), and `fake_motors.py` stands in for those. Everything must test on the laptop.
@@ -47,7 +49,7 @@ Deploy = scp the changed files, then confirm with `md5sum` on both sides. User-s
 ## Two-robot plan (in progress)
 
 Ideas chosen: 1 synced dance, 4 kip2's hello triggers kip1's bow, 5 "conversation" (face each other, take turns, both look at a visitor). kip2 = conductor, kip1 = follower that falls back to its solo loop if kip2 goes silent. Messages = small JSON over UDP (`shared/kip_link.py`), carrying intent only, never motor numbers. Each robot moves only its own motors, inside its own safety pattern.
-- Timing: dances start at an agreed clock time (`start_at`), and both robots compute every move from that time with `choreo.pose_at`, so errors don't add up. Wi-Fi delay was 14–174 ms.
+- Timing: dances start at an agreed clock time (`start_at`), and both robots compute every move from that time with `choreography.pose_at`, so errors don't add up. Wi-Fi delay was 14–174 ms.
 - Repeated messages must be harmless: hellos carry an `id` (ignore duplicates), dance starts are resent with the same `start_at`.
 - **The user's decision: hello takes precedence over everything**, including a duet, so kip1's dance must be interruptible between moves.
 - Teaching mode: the user writes the core logic (`pose_at`, kip1's message rules, kip1's drift-free loop, the conductor's duet decision, the conversation state machine). Claude writes the plumbing, gives specs + laptop tests, and asks understanding questions.

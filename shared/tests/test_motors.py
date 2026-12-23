@@ -1,4 +1,4 @@
-"""Run on the laptop:  python3 shared/test_motors.py   (no robot needed; nothing moves).
+"""Run on the laptop:  python3 shared/tests/test_motors.py   (no robot needed; nothing moves).
 
 Tests the real dxl_bus.py and motors.py against two pretend MX-28s on a pretend serial port.
 """
@@ -6,6 +6,10 @@ import contextlib
 import io
 import os
 import signal
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fake_motors import FakeSerial, kip1_motors, kip2_motors          # first: it replaces serial and lgpio
 

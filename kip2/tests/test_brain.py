@@ -1,4 +1,4 @@
-"""Run on the laptop:  python3 kip2/test_brain.py   (no robot, camera or extra libraries needed; nothing moves).
+"""Run on the laptop:  python3 kip2/tests/test_brain.py   (no robot, camera or extra libraries needed; nothing moves).
 
 Runs kip2's real behaviour code against pretend motors, a pretend camera and a pretend clock.
 Not covered: the real camera, the person detector, and how the motors really move.
@@ -14,8 +14,9 @@ import time
 import types
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE.parent / "shared")]          # on the robot all files sit in one folder
+KIP2 = Path(__file__).resolve().parents[1]
+SHARED = KIP2.parent / "shared"                                   # on the robot, shared/*.py sits next to kip_brain.py
+sys.path[:0] = [str(KIP2), str(SHARED), str(SHARED / "tests")]
 
 from fake_motors import FakeClock, goals_while_relaxed, kip2_motors, run_tests                   # first: it replaces serial and lgpio
 
@@ -37,14 +38,14 @@ class FakeDetector:                                               # always sees 
         return [types.SimpleNamespace(center_x=100.0)]
 
 
-sys.modules["camera"] = types.SimpleNamespace(Camera=FakeCamera)
-sys.modules["person_detector"] = types.SimpleNamespace(PersonDetector=FakeDetector)
+sys.modules["vision.camera"] = types.SimpleNamespace(Camera=FakeCamera)
+sys.modules["vision.person_detector"] = types.SimpleNamespace(PersonDetector=FakeDetector)
 
 import kip_brain                                                  # noqa: E402
-import perception                                                 # noqa: E402
 from dxl_bus import DxlBus                                        # noqa: E402
 from motors import BOW, TURN, Motors                              # noqa: E402
 from spring import Spring                                         # noqa: E402
+from vision import perception                                     # noqa: E402
 
 HELLO = json.loads(kip_brain.HELLO.read_text())
 DT = 1 / kip_brain.RATE
@@ -179,7 +180,7 @@ class Show:
             sys.argv = ["kip_brain.py", str(seconds), "--sleep-at", sleep_at, "--wake-at", wake_at]
             try:
                 with contextlib.redirect_stdout(out):
-                    runpy.run_path(str(HERE / "kip_brain.py"), run_name="__main__")
+                    runpy.run_path(str(KIP2 / "kip_brain.py"), run_name="__main__")
             except (Exception, KeyboardInterrupt) as err:
                 self.error = err
             finally:

@@ -27,8 +27,8 @@ from pathlib import Path
 import dance
 from dxl_bus import DxlBus
 from motors import BOW, TICKS_PER_DEG, TURN, Motors, catch_stop_signals, finish_first
-from perception import Perception, load_model
 from spring import Spring
+from vision.perception import Perception, load_model
 
 RATE = 50
 NOTICE_AFTER = 0.5        # seconds a person must be seen before KIP reacts (learner's choice)
@@ -44,7 +44,7 @@ TEMP_GAP_WAIT = 10        # after waiting this long for such a gap, any moment o
 TEMP_LATEST = 75          # ...and never later than this, whatever KIP is doing
 TEMP_RETRY = (5, 20)      # the same two times after a failed check
 TEMP_FAILS = 3            # give up after this many failed checks in a row
-HELLO = Path(__file__).with_name("gestures") / "hello.json"
+HELLO = Path(__file__).resolve().parent / "data" / "gestures" / "hello.json"
 MOTOR_SPEED = 400         # the motors' own speed cap: only a safety net, the springs shape the motion
 NO_RAMP = {TURN: 0, BOW: 0}   # no acceleration ramp in the motors, for the same reason
 
