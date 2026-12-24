@@ -21,7 +21,7 @@ tail -f ~/robot/kip.log
 The new `dxl_bus.py` and `dance.py` replace old files with the same names, so a partial copy breaks the service.
 1. Compare the robot's `md5sum`s with commit `f7cfd13` (the untouched copy). If a file differs, bring that change into the repo first, above all `gestures/hello.json` and `pointing_calibration.json` (both now in `kip2/data/`).
 2. Stop the service, then save a copy: `cp -a ~/robot ~/robot-before-refactor`.
-3. Copy together: `shared/dxl_bus.py`, `shared/motors.py`, `shared/stamped.py`, and from `kip2/`: `kip_brain.py`, `dance.py`, `spring.py`, `vision/`, `tools/`, `data/`. The code now reads its model, calibration and gestures from `~/robot/data/`; leave the old copies in place for going back.
+3. Copy together: `shared/dxl_bus.py`, `shared/motors.py`, `shared/schedule.py`, `shared/stamped.py`, and from `kip2/`: `kip_brain.py`, `dance.py`, `spring.py`, `vision/`, `tools/`, `data/`. The code now reads its model, calibration and gestures from `~/robot/data/`; leave the old copies in place for going back.
 4. `cd ~/robot && .venv/bin/python dxl_bus.py` (read-only): both motors answer, and the limits are the ones below.
 5. With the user watching: `kip_brain.py 60`. Then start the service.
 

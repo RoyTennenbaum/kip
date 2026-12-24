@@ -27,6 +27,7 @@ from pathlib import Path
 import dance
 from dxl_bus import DxlBus
 from motors import BOW, COOL_C, TICKS_PER_DEG, TURN, Motors, catch_stop_signals, finish_first
+from schedule import SLEEP_AT, WAKE_AT, asleep_now
 from spring import Spring
 from stamped import stamp_output
 from vision.perception import Perception, load_model
@@ -37,7 +38,6 @@ DROPOUT = 0.3             # a gap in detections shorter than this still counts a
 EMPTY_GAP = 5.0           # seconds of empty view before KIP will greet again (learner's choice)
 FACING_DEG = 3.0          # "facing them" when within this many degrees
 TURN_TIMEOUT = 2.5        # don't turn for longer than this before greeting
-SLEEP_AT, WAKE_AT = "21:00", "07:00"   # the learner's schedule: dance all day, sleep at night
 TEMP_EVERY = 46           # seconds between temperature checks: made between two dance moves, where a stall hardly shows
 TEMP_GAP_WAIT = 10        # after waiting this long for such a gap, any moment of dancing will do
 TEMP_LATEST = 75          # ...and never later than this, whatever KIP is doing
@@ -139,19 +139,6 @@ class Brain:
 
 def log(text):
     print(text, flush=True)             # stamp_output() adds the date and time
-
-
-def seconds_of_day(hhmm):
-    parts = [int(p) for p in hhmm.split(":")] + [0]
-    return parts[0] * 3600 + parts[1] * 60 + parts[2]
-
-
-def asleep_now(sleep_at, wake_at):
-    """Is the local time inside the sleep window? (The window may cross midnight.)"""
-    t = time.localtime()
-    now = t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec
-    s, w = seconds_of_day(sleep_at), seconds_of_day(wake_at)
-    return s <= now < w if s < w else (now >= s or now < w)
 
 
 class Kip:

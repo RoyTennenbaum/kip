@@ -34,7 +34,7 @@ Stop the service first, then on the robot, from `~/robot`:
 ## Set up from scratch (outline)
 1. Flash Raspberry Pi OS (64-bit) with hostname `kip2`, user `kip6`, the lab Wi-Fi and SSH on.
 2. Copy `kip_brain.py`, `dance.py`, `spring.py`, `vision/`, `tools/` and `data/` to `~/robot/`, with `dxl_bus.py`,
-   `motors.py` and `stamped.py` from `../shared/` next to `kip_brain.py`. Copy `setup/setup.sh` to `~`, then run `sudo bash setup.sh` (frees the GPIO serial
+   `motors.py`, `schedule.py` and `stamped.py` from `../shared/` next to `kip_brain.py`. Copy `setup/setup.sh` to `~`, then run `sudo bash setup.sh` (frees the GPIO serial
    port for the motors, installs the camera library and OpenCV, reboots).
 3. Make the Python environment: `python3 -m venv --system-site-packages ~/robot/.venv`, then install
    `ai-edge-litert` and `pyserial` into it with `~/robot/.venv/bin/pip install …`.

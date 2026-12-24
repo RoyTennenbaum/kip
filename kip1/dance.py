@@ -20,9 +20,10 @@ Safety:
 - An overheating or overload alarm from a motor stops the dance within about 0.3 s.
 - On any exit (end, alarm, Ctrl-C, SIGTERM, error): turn back to start, bow to a slight lean-back
   rest, torque off (verified). A second stop signal can't cut that short.
-Usage: python3 dance.py [seconds|once] [style]
+Usage: python3 dance.py [seconds|once] [style]     (style "any": a random one each loop)
 """
 import math
+import random
 import sys
 import time
 
@@ -83,11 +84,11 @@ def wait(bus, seconds):
         time.sleep(max(0.0, min(ALARM_CHECK_S, end - time.monotonic())))
 
 
-def run(secs=30, style="basic", loops=None):
-    """Dance for `secs` seconds (or exactly `loops` loops). KeyboardInterrupt (Ctrl-C / SIGTERM)
+def run(secs=30, style="basic", loops=None, until=lambda: False):
+    """Dance without breaks for `secs` seconds (or exactly `loops` loops), or until `until()` is true at the end of a
+    loop. Style "any" picks a random one each loop. KeyboardInterrupt (Ctrl-C / SIGTERM)
     still ends in the rest pose with torque off, then propagates to the caller.
     Returns why KIP must rest now (too hot, or a motor alarm), "" = it's fine."""
-    routine, turn_deg, bow_deg, beat = STYLES[style]
     with DxlBus() as bus:
         ensure_multi_turn(bus)
         motors = Motors(bus)
@@ -97,8 +98,7 @@ def run(secs=30, style="basic", loops=None):
         if why:
             print(f"{why}: not dancing", flush=True)
             return why
-        t_amp, b_amp = int(turn_deg * TICKS_PER_DEG), int(bow_deg * TICKS_PER_DEG)
-        motors.set_limits(TURN, start[TURN] - t_amp, start[TURN] + t_amp)
+        motors.set_limits(TURN, start[TURN], start[TURN])      # each loop sets its style's range
         motors.set_limits(BOW, *BOW_SAFE)
         cur = dict(start)
 
@@ -119,14 +119,18 @@ def run(secs=30, style="basic", loops=None):
 
             t_end = math.inf if loops else time.time() + secs
             loop = 0
-            while time.time() < t_end and (loops is None or loop < loops):
+            while time.time() < t_end and (loops is None or loop < loops) and not until():
+                name = random.choice(list(STYLES)) if style == "any" else style
+                routine, turn_deg, bow_deg, beat = STYLES[name]
+                t_amp, b_amp = int(turn_deg * TICKS_PER_DEG), int(bow_deg * TICKS_PER_DEG)
+                motors.set_limits(TURN, start[TURN] - t_amp, start[TURN] + t_amp)
                 for tf, bf, beats in routine:
                     if time.time() >= t_end:
                         break
                     move(int(tf * t_amp), int(bf * b_amp), beats * beat)
                 loop += 1
                 temps, why = motors.health()
-                print(f"loop {loop} done, temps {temps}", flush=True)
+                print(f"loop {loop} ({name}) done, temps {temps}", flush=True)
                 if why:
                     print(f"{why}: stopping", flush=True)
                     break
@@ -150,8 +154,8 @@ def main():
     catch_stop_signals()
     arg = sys.argv[1] if len(sys.argv) > 1 else "30"
     style = sys.argv[2] if len(sys.argv) > 2 else "basic"
-    if style not in STYLES:
-        sys.exit(f"unknown style {style!r}; choose from: {', '.join(STYLES)}")
+    if style not in (*STYLES, "any"):
+        sys.exit(f"unknown style {style!r}; choose from: {', '.join(STYLES)}, any")
     try:
         if arg == "once":
             run(style=style, loops=1)

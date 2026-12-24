@@ -8,6 +8,7 @@ import io
 import os
 import signal
 import sys
+import time
 from pathlib import Path
 
 KIP1 = Path(__file__).resolve().parents[1]
@@ -134,7 +135,7 @@ def test_doesnt_start_with_an_alarm_or_too_hot():
 
 def test_getting_hot_stops_after_the_loop():
     show = Show(lambda: dance.run(120, "groove"), {8: lambda show: show.m[TURN].mem.__setitem__(43, 60)})
-    assert "loop 1 done" in show.out and "hot {1: 60" in show.out and "loop 2" not in show.out and show.rested()
+    assert "loop 1 (groove) done" in show.out and "hot {1: 60" in show.out and "loop 2" not in show.out and show.rested()
 
 
 def test_lost_replies_dont_change_the_timing():
@@ -160,14 +161,42 @@ def test_multi_turn_setup_is_verified():
 
 
 # --- the service ---
-def test_idle_dances_rests_and_stops_cleanly():
-    show = Show(kip_idle.main, {150: stop})
-    assert show.error is None and show.out.count("dance ") >= 2 and "stopped" in show.out
+def idle(events, asleep=(-2, -1), **kw):
+    """The service, asleep between these seconds from its start (default: never)."""
+    def program():
+        start, real = time.time(), kip_idle.asleep_now
+        kip_idle.asleep_now = lambda: asleep[0] <= time.time() - start < asleep[1]
+        try:
+            kip_idle.main()
+        finally:
+            kip_idle.asleep_now = real
+    return Show(program, events, **kw)
+
+
+def test_idle_dances_without_breaks_and_stops_cleanly():
+    show = idle({3600: stop})
+    times = [g[0] for g in show.goals]
+    assert show.error is None and "stopped" in show.out and times[-1] >= 3600
+    assert max(b - a for a, b in zip(times, times[1:])) < 3        # the longest gap is one move
+    assert show.out.count("torque on (verified)") == 1 and "(basic)" in show.out and "(groove)" in show.out
+    assert all(abs(g[1] + 20) <= 45 * 4096 / 360 and 1591 <= g[2] <= 3179 for g in show.goals)
     assert show.m[TURN].mem[24] == show.m[BOW].mem[24] == 0 and goals_while_relaxed() == 0
 
 
+def test_idle_sleeps_at_night():
+    show = idle({1500: stop}, asleep=(300, 1200))
+    assert show.error is None and "sleeping until 07:00" in show.out and "waking up" in show.out
+    assert not [g for g in show.goals if 330 < g[0] < 1200] and [g for g in show.goals if g[0] > 1200]
+    assert show.out.count("at rest pose, torque off (verified)") == 2 and goals_while_relaxed() == 0
+
+
+def test_idle_started_at_night_stays_still():
+    show = idle({900: stop}, asleep=(0, 1200))
+    assert show.error is None and show.goals == [] and "stopped" in show.out
+
+
 def test_idle_waits_for_the_alarm_to_clear():
-    show = Show(kip_idle.main, {300: alarm(0), 400: stop},
+    show = idle({300: alarm(0), 400: stop},
                 before=lambda m: setattr(m[BOW], "error", OVERLOAD))
     assert show.goals and show.goals[0][0] >= 300 and show.out.count("overload: resting until") == 1
 
@@ -175,7 +204,7 @@ def test_idle_waits_for_the_alarm_to_clear():
 def test_idle_cools_down():
     def temp(value):
         return lambda show: show.m[TURN].mem.__setitem__(43, value)
-    show = Show(kip_idle.main, {200: temp(55), 300: temp(49), 400: stop},
+    show = idle({200: temp(55), 300: temp(49), 400: stop},
                 before=lambda m: m[TURN].mem.__setitem__(43, 62))
     assert show.goals[0][0] >= 300 and show.out.count("resting until under") == 1
 
@@ -183,7 +212,7 @@ def test_idle_cools_down():
 def test_idle_cools_down_after_a_hot_dance():
     def temp(value):
         return lambda show: show.m[TURN].mem.__setitem__(43, value)
-    show = Show(kip_idle.main, {20: temp(60), 50: temp(59), 300: temp(49), 400: stop})     # 59 is not cool enough
+    show = idle({20: temp(60), 50: temp(59), 300: temp(49), 400: stop})     # 59 is not cool enough
     assert not [g for g in show.goals if 60 < g[0] < 300] and [g for g in show.goals if g[0] >= 300]
     assert show.out.count("resting until under") == 1
 
