@@ -2,7 +2,7 @@
 
 Raspberry Pi 3 A+, hostname `kip1`, last-known address `192.168.57.32` on the lab Wi-Fi
 (if it changed, use `kip1.local`). It runs `kip_idle.py`: it dances without breaks from 07:00 to 21:00, in random
-styles, and sleeps at night (`shared/schedule.py`, the same hours for both robots). Its code goes in `~/kip/` on the robot, all in one folder (`tests/` stays on the laptop).
+styles, bows hello when kip2 sees a visitor, and sleeps at night (`shared/schedule.py`, the same hours for both robots). Its code goes in `~/kip/` on the robot, all in one folder (`tests/` stays on the laptop).
 
 Commands below are for **PowerShell on a Windows laptop** on the lab Wi-Fi, run from this `kip1` folder of the repo.
 
@@ -25,7 +25,7 @@ With Raspberry Pi Imager: **Raspberry Pi OS Lite (64-bit)**, then in the setting
 ```powershell
 cd <repo>\kip1
 & "C:\Windows\System32\OpenSSH\ssh.exe" -i $HOME\.ssh\kip_ed25519 milab-kip-white@192.168.57.32 "mkdir -p ~/kip ~/.config/systemd/user"
-& "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 dance.py kip_idle.py ..\shared\dxl_bus.py ..\shared\motors.py ..\shared\routines.py ..\shared\schedule.py ..\shared\stamped.py milab-kip-white@192.168.57.32:kip/
+& "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 dance.py kip_idle.py follower.py ..\shared\dxl_bus.py ..\shared\kip_link.py ..\shared\motors.py ..\shared\routines.py ..\shared\schedule.py ..\shared\stamped.py milab-kip-white@192.168.57.32:kip/
 & "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 setup\kip.service milab-kip-white@192.168.57.32:.config/systemd/user/
 & "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 setup\setup.sh milab-kip-white@192.168.57.32:
 & "C:\Windows\System32\OpenSSH\ssh.exe" -t -i $HOME\.ssh\kip_ed25519 milab-kip-white@192.168.57.32 "bash ~/setup.sh"

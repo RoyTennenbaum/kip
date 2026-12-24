@@ -26,6 +26,7 @@ from pathlib import Path
 
 import dance
 from dxl_bus import DxlBus
+from kip_link import Link
 from motors import BOW, COOL_C, TICKS_PER_DEG, TURN, Motors, catch_stop_signals, finish_first
 from schedule import SLEEP_AT, WAKE_AT, asleep_now
 from spring import Spring
@@ -59,7 +60,8 @@ STILL_THERE = 1.0         # while greeting, follow the person if seen within thi
 
 
 class Brain:
-    def __init__(self, motors, eyes, hello):
+    def __init__(self, motors, eyes, hello, link):
+        self.link = link                                           # to kip1
         self.motors, self.eyes, self.hello = motors, eyes, hello
         here = motors.positions()
         low, high = motors.limits[BOW]
@@ -78,6 +80,8 @@ class Brain:
         for motor_id, s in self.springs.items():
             omega, v, a = FEEL[state][motor_id]
             s.omega, s.max_v, s.max_a = omega, v * TICKS_PER_DEG, a * TICKS_PER_DEG
+        if state == "TURNING":
+            self.link.say_hello(time.monotonic())
         if state == "DANCING":
             self.facing = self.springs[TURN].pos                     # dance wherever KIP is now facing
         if state == "HELLO":
@@ -143,8 +147,8 @@ def log(text):
 
 class Kip:
     """KIP's day around the Brain. `awake` means torque is on: goals are only ever sent while it's True."""
-    def __init__(self, motors, hello, to_motor, sleep_at, wake_at):
-        self.motors, self.hello, self.to_motor = motors, hello, to_motor
+    def __init__(self, motors, hello, to_motor, sleep_at, wake_at, link):
+        self.motors, self.hello, self.to_motor, self.link = motors, hello, to_motor, link
         self.sleep_at, self.wake_at = sleep_at, wake_at
         self.brain = self.eyes = None
         self.awake = False
@@ -171,7 +175,7 @@ class Kip:
         if self.brain:
             self.brain.enter("DANCING")
         else:
-            self.brain = Brain(self.motors, self.eyes, self.hello)
+            self.brain = Brain(self.motors, self.eyes, self.hello, self.link)
         self.next_check(TEMP_EVERY, TEMP_LATEST)
 
     def relax(self):
@@ -292,6 +296,7 @@ class Kip:
                 self.wake_up(straighten_s=4)
                 last = next_tick = time.time()
                 continue
+            self.link.tick(time.monotonic())                      # sends whatever is due to kip1; never waits
             self.brain.tick(now, min(now - last, 0.1) or 1 / RATE)
             last = now
             if self.check_due(now) and self.too_hot():
@@ -315,7 +320,7 @@ def main():
     catch_stop_signals()
     try:
         with DxlBus() as bus:
-            kip = Kip(Motors(bus), hello, to_motor, args.sleep_at, args.wake_at)
+            kip = Kip(Motors(bus), hello, to_motor, args.sleep_at, args.wake_at, Link("kip1.local"))
             try:
                 kip.run(args.seconds)
             except KeyboardInterrupt:

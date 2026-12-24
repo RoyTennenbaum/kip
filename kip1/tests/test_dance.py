@@ -161,15 +161,27 @@ def test_multi_turn_setup_is_verified():
 
 
 # --- the service ---
-def idle(events, asleep=(-2, -1), **kw):
+class FakeLink:
+    """Messages that arrive from kip2: [(seconds from the start, message)]."""
+    def __init__(self, mail):
+        self.mail, self.start = list(mail), time.time()
+
+    def receive(self):
+        here = [m for m in self.mail if m[0] <= time.time() - self.start][:50]
+        del self.mail[:len(here)]
+        return [msg for _, msg in here]
+
+
+def idle(events, asleep=(-2, -1), mail=(), **kw):
     """The service, asleep between these seconds from its start (default: never)."""
     def program():
-        start, real = time.time(), kip_idle.asleep_now
+        start, real = time.time(), (kip_idle.asleep_now, kip_idle.Link)
         kip_idle.asleep_now = lambda: asleep[0] <= time.time() - start < asleep[1]
+        kip_idle.Link = lambda peer: FakeLink(mail)
         try:
             kip_idle.main()
         finally:
-            kip_idle.asleep_now = real
+            kip_idle.asleep_now, kip_idle.Link = real
     return Show(program, events, **kw)
 
 
@@ -215,6 +227,51 @@ def test_idle_cools_down_after_a_hot_dance():
     show = idle({20: temp(60), 50: temp(59), 300: temp(49), 400: stop})     # 59 is not cool enough
     assert not [g for g in show.goals if 60 < g[0] < 300] and [g for g in show.goals if g[0] >= 300]
     assert show.out.count("resting until under") == 1
+
+
+# --- hello ---
+DEEP = dance.UPRIGHT - int(25 * 4096 / 360)                       # only the hello bows this far
+
+
+def hello(at, id=1):
+    return [(at + k / 10, {"type": "hello", "id": id}) for k in range(3)]
+
+
+def bows(show):
+    """When each hello bow started."""
+    deep = [g[0] for g in show.goals if g[2] == DEEP]
+    return deep[::2]                                              # each bow sends the deep goal twice: down, hold
+
+
+def test_bows_once_per_visitor_then_dances_on():
+    alive = [(t, {"type": "alive"}) for t in range(200)]
+    mail = sorted(alive + hello(40) + hello(90, id=2), key=lambda m: m[0])
+    show = idle({200: stop}, mail=mail)
+    assert show.error is None and len(bows(show)) == 2, bows(show)
+    assert all(0 <= at - sent < 2 for at, sent in zip(bows(show), (40, 90))), bows(show)      # after the current move
+    for at in bows(show):
+        turn, bow = zip(*[g[1:3] for g in show.goals if at <= g[0] < at + 3.9])
+        assert bow == (DEEP, DEEP, dance.UPRIGHT) and set(turn) == {-20}, (turn, bow)
+    assert show.out.count("torque on (verified)") == 1 and show.goals[-2][0] > 190
+
+
+def test_no_bow_when_hot_or_with_an_alarm():
+    def hot(show):
+        show.m[TURN].mem[43] = 60
+    for trouble in (hot, alarm(OVERHEATING)):
+        show = idle({40: trouble, 100: stop}, mail=hello(40.01))
+        assert bows(show) == [] and "resting until under" in show.out and not [g for g in show.goals if g[0] > 60]
+
+
+def test_old_hellos_are_not_answered():
+    alive = [(t, {"type": "alive"}) for t in range(10, 700)]
+    show = idle({900: stop}, asleep=(5, 800), mail=sorted(alive + hello(300), key=lambda m: m[0]))
+    assert [g for g in show.goals if g[0] > 800] and bows(show) == []
+
+
+def test_silence_changes_nothing():
+    show = idle({200: stop})
+    assert bows(show) == [] and "greeting" not in show.out
 
 
 if __name__ == "__main__":

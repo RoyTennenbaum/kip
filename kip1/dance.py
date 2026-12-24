@@ -48,6 +48,10 @@ STYLES = {
 }
 
 
+# The hello: one slow, deep bow, as (degrees forward of upright, seconds). About 4 s, like kip2's hello.
+HELLO = ((25, 1.5), (25, 1.0), (0, 1.5))
+
+
 class MotorAlarm(Exception):
     """A motor reports overheating or overload."""
 
@@ -84,9 +88,10 @@ def wait(bus, seconds):
         time.sleep(max(0.0, min(ALARM_CHECK_S, end - time.monotonic())))
 
 
-def run(secs=30, style="basic", loops=None, until=lambda: False):
+def run(secs=30, style="basic", loops=None, until=lambda: False, visitor=lambda: False):
     """Dance without breaks for `secs` seconds (or exactly `loops` loops), or until `until()` is true at the end of a
-    loop. Style "any" picks a random one each loop. KeyboardInterrupt (Ctrl-C / SIGTERM)
+    loop. Style "any" picks a random one each loop. `visitor()` is asked between moves: if true, KIP bows hello
+    (unless a motor is hot or has an alarm) and then dances on. KeyboardInterrupt (Ctrl-C / SIGTERM)
     still ends in the rest pose with torque off, then propagates to the caller.
     Returns why KIP must rest now (too hot, or a motor alarm), "" = it's fine."""
     with DxlBus() as bus:
@@ -127,6 +132,14 @@ def run(secs=30, style="basic", loops=None, until=lambda: False):
                 for tf, bf, beats in routine:
                     if time.time() >= t_end:
                         break
+                    if visitor():
+                        temps, why = motors.health()
+                        if why:
+                            print(f"visitor, but {why}: not bowing", flush=True)
+                            break
+                        print(f"greeting a visitor, temps {temps}", flush=True)
+                        for degrees, seconds in HELLO:         # forward = LOWER numbers
+                            move(0, -int(degrees * TICKS_PER_DEG), seconds)
                     move(int(tf * t_amp), int(bf * b_amp), beats * beat)
                 loop += 1
                 temps, why = motors.health()

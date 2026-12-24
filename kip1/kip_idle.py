@@ -2,6 +2,7 @@
 """KIP's day on its own: dance all day, sleep at night. Run by the `kip` systemd user service.
 
 - Dances without breaks, in a random style each loop (dance.run).
+- Bows hello when kip2 says it sees a visitor (kip_link.py brings the message, follower.py has the rules).
 - Sleeps during the hours both robots share (schedule.py): rest pose, torque off.
 - If a motor reaches HOT_C it rests until both are back under COOL_C (motors.py, the same for both robots).
 - If a motor reports overheating or overload it rests until the alarm is gone (an overload may need a power cycle).
@@ -12,6 +13,8 @@ import time
 
 import dance
 from dxl_bus import DxlBus
+from follower import Follower
+from kip_link import Link
 from motors import COOL_C, Motors, catch_stop_signals
 from schedule import WAKE_AT, asleep_now
 from stamped import stamp_output
@@ -29,10 +32,20 @@ def check_motors(resting):
         return Motors(bus).health(resting)
 
 
+def ear(link, follower):
+    """A function that reads kip2's new messages and says whether to greet now."""
+    def visitor():
+        now = time.monotonic()
+        return any([follower.on_message(msg, now) for msg in link.receive()])     # a list: every message must be read
+    return visitor
+
+
 def main():
     stamp_output()
     catch_stop_signals()
     log("kip_idle starting")
+    link = Link("kip2.local")
+    visitor = ear(link, Follower())
     try:
         time.sleep(BOOT_DELAY_S)          # let the motors power up with the Pi
         resting = False
@@ -54,8 +67,10 @@ def main():
                 resting = True
                 time.sleep(30)
                 continue
+            while link.receive():
+                pass                      # hellos from while KIP was resting are too old to answer
             log(f"dancing, temps {t}")
-            why = dance.run(math.inf, "any", until=asleep_now)
+            why = dance.run(math.inf, "any", until=asleep_now, visitor=visitor)
             if why:
                 log(f"{why}: resting until under {COOL_C} C with no alarm")
             resting = bool(why)           # after a hot dance it must really cool down, not just dip under HOT_C

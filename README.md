@@ -8,7 +8,7 @@ together (synced dancing, a shared hello to visitors, a "conversation").
 |---|---|---|---|
 | [`kip1/`](kip1/README.md) | **kip1**: Pi 3 A+, `kip1` | dance all day in random styles, sleep at night | `~/kip/` |
 | [`kip2/`](kip2/README.md) | **kip2**: Pi 4B with a camera, `kip2` | dance, notice a person, turn to them, say hello | `~/robot/` |
-| [`shared/`](shared/) | both | code the two robots share (motor driver, dance moves and timeline, later the messages between them) | its `.py` files, next to each robot's main program |
+| [`shared/`](shared/) | both | code the two robots share (motor driver, dance moves and timeline, the messages between them) | its `.py` files, next to each robot's main program |
 
 Inside each folder, the code that runs is at the top, `tests/` has the laptop tests and `setup/` the one-time setup
 files. kip2 also has `vision/` (the camera and person detector), `tools/` (programs you run by hand) and `data/`
@@ -26,6 +26,7 @@ python3 shared/tests/test_motors.py         # the motor driver, against pretend 
 python3 shared/tests/test_choreography.py   # the dance timeline
 python3 kip1/tests/test_dance.py            # kip1's dances and its service
 python3 kip2/tests/test_brain.py            # kip2's behaviour: dance, notice, turn, hello, sleep
+python3 shared/tests/test_two_robots.py     # the shared hello, both robots at once (about 25 s)
 ```
 
 ## Safety

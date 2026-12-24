@@ -42,6 +42,7 @@ sys.modules["vision.camera"] = types.SimpleNamespace(Camera=FakeCamera)
 sys.modules["vision.person_detector"] = types.SimpleNamespace(PersonDetector=FakeDetector)
 
 import kip_brain                                                  # noqa: E402
+import kip_link                                                   # noqa: E402
 from dxl_bus import DxlBus                                        # noqa: E402
 from motors import BOW, TURN, Motors                              # noqa: E402
 from spring import Spring                                         # noqa: E402
@@ -69,7 +70,7 @@ class Stage:
         self.motors = Motors(DxlBus())
         self.motors.torque_on(kip_brain.MOTOR_SPEED, kip_brain.NO_RAMP)
         self.eyes = FakeEyes(clock, turn)
-        self.brain = kip_brain.Brain(self.motors, self.eyes, HELLO)
+        self.brain = kip_brain.Brain(self.motors, self.eyes, HELLO, types.SimpleNamespace(say_hello=lambda now: None))
 
     def play(self, seconds):
         ticks = []
@@ -172,11 +173,25 @@ class Show:
                     self.seen = clock.now
                 return self.seen
 
+        self.sent = sent = []                                     # hellos to kip1: (seconds from the start, printed so far)
+        self.ticks = 0
+
+        class PretendLink:
+            def __init__(self, peer):
+                pass
+
+            def say_hello(self, now):
+                sent.append((clock.now - clock.start, out.getvalue()))
+
+            def tick(self, now):
+                show.ticks += 1
+
+        show, real_link = self, kip_link.Link
         real, argv = perception.Perception, sys.argv
         clock.events = [(t, lambda do=do: do(self)) for t, do in (events or {}).items()]
         with clock:
             sleep_at, wake_at = (REAL_STRFTIME("%H:%M:%S", REAL_LOCALTIME(clock.now + s)) for s in asleep)
-            perception.Perception = Eyes
+            perception.Perception, kip_link.Link = Eyes, PretendLink
             sys.argv = ["kip_brain.py", str(seconds), "--sleep-at", sleep_at, "--wake-at", wake_at]
             try:
                 with contextlib.redirect_stdout(out):
@@ -184,7 +199,7 @@ class Show:
             except (Exception, KeyboardInterrupt) as err:
                 self.error = err
             finally:
-                perception.Perception, sys.argv = real, argv
+                perception.Perception, sys.argv, kip_link.Link = real, argv, real_link
                 for s, handler in handlers.items():
                     signal.signal(s, handler)
         self.out, self.seconds = out.getvalue(), clock.now - clock.start
@@ -216,6 +231,14 @@ def test_program_sleeps_and_wakes():
     show = Show(300, asleep=(60, 200))
     order = [show.out.index(text) for text in ("KIP is awake", "-> SLEEPING", "waking up", "KIP relaxed.")]
     assert order == sorted(order) and show.relaxed() and show.error is None
+
+
+def test_kip1_is_told_once_per_visitor_when_turning_starts():
+    show = Show(60, visits=lambda t: 10 < t < 13 or 30 < t < 33)
+    assert show.out.count("greeting #") == 2 and show.ticks > 1000
+    assert len(show.sent) == 2, f"2 visitors, but kip1 was told {len(show.sent)} times"
+    for (when, printed), arrives in zip(show.sent, (10, 30)):
+        assert arrives < when < arrives + 1, f"told {when - arrives:.1f} s after the visitor came: too late or too early"
 
 
 # --- 1. temperature ---
@@ -253,7 +276,7 @@ def test_temperature_checks_wait_for_a_gap_but_not_forever():
     assert set(before) == {"DANCING"}, before                     # never in the middle of TURNING or HELLO
 
     with FakeClock() as clock:                                    # stuck in HELLO: the last limit still holds
-        kip = kip_brain.Kip(None, HELLO, None, "00:00", "00:00")
+        kip = kip_brain.Kip(None, HELLO, None, "00:00", "00:00", None)
         kip.brain = types.SimpleNamespace(state="HELLO", between_moves=False)
         kip.next_check(46, 75)
         assert not kip.check_due(clock.now + 74.9) and kip.check_due(clock.now + 75)
