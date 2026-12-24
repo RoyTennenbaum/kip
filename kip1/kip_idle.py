@@ -13,6 +13,7 @@ import time
 import dance
 from dxl_bus import DxlBus
 from motors import COOL_C, Motors, catch_stop_signals
+from stamped import stamp_output
 
 DANCE_S = 30
 REST_S = (20, 60)
@@ -20,7 +21,7 @@ BOOT_DELAY_S = 10
 
 
 def log(*a):
-    print(time.strftime("%Y-%m-%d %H:%M:%S"), *a, flush=True)
+    print(*a, flush=True)               # stamp_output() adds the date and time
 
 
 def check_motors(resting):
@@ -30,6 +31,7 @@ def check_motors(resting):
 
 
 def main():
+    stamp_output()
     catch_stop_signals()
     log("kip_idle starting")
     try:

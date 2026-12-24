@@ -28,6 +28,7 @@ import dance
 from dxl_bus import DxlBus
 from motors import BOW, COOL_C, TICKS_PER_DEG, TURN, Motors, catch_stop_signals, finish_first
 from spring import Spring
+from stamped import stamp_output
 from vision.perception import Perception, load_model
 
 RATE = 50
@@ -82,8 +83,8 @@ class Brain:
         if state == "HELLO":
             self.aim = self.springs[TURN].pos                        # greet toward where it's facing
             self.greetings = getattr(self, "greetings", 0) + 1
-            print(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  greeting #{self.greetings}", flush=True)
-        print(f"{time.strftime('%H:%M:%S')}  -> {state}"
+            print(f"greeting #{self.greetings}", flush=True)
+        print(f"-> {state}"
               + ("" if state != "DANCING" else f"   (greeting {'armed' if self.armed else 'off until the view is empty 5 s'})"),
               flush=True)
 
@@ -101,7 +102,7 @@ class Brain:
         t = now - self.t0
         if now - self.eyes.last_seen > EMPTY_GAP and not self.armed:
             self.armed = True
-            print(f"{time.strftime('%H:%M:%S')}     view empty for {EMPTY_GAP:.0f} s: greeting armed", flush=True)
+            print(f"   view empty for {EMPTY_GAP:.0f} s: greeting armed", flush=True)
         steady = self.person_steady(now)
 
         if self.state == "DANCING":
@@ -137,7 +138,7 @@ class Brain:
 
 
 def log(text):
-    print(f"{time.strftime('%H:%M:%S')}  {text}", flush=True)
+    print(text, flush=True)             # stamp_output() adds the date and time
 
 
 def seconds_of_day(hhmm):
@@ -322,6 +323,7 @@ def main():
     ap.add_argument("--sleep-at", default=SLEEP_AT, help="HH:MM[:SS] local time to fall asleep")
     ap.add_argument("--wake-at", default=WAKE_AT, help="HH:MM[:SS] local time to wake up")
     args = ap.parse_args()
+    stamp_output()
     hello, to_motor = json.loads(HELLO.read_text()), load_model()   # a broken file fails here, before torque is on
     catch_stop_signals()
     try:

@@ -18,7 +18,7 @@ When running a dance, verify the output contains `torque on (verified)` and ends
 
 1. Compare the robot's `md5sum`s of `dance.py`, `kip_idle.py` and `dxl_bus.py` with `git show f7cfd13:kip1/<file> | md5sum`. If one differs, bring that change into the repo first.
 2. Stop the service, then save a copy: `cp -a ~/kip ~/kip-before-refactor`.
-3. Copy together to `~/kip/`: `kip1/dance.py`, `kip1/kip_idle.py`, `shared/dxl_bus.py`, `shared/motors.py`, `shared/routines.py`.
+3. Copy together to `~/kip/`: `kip1/dance.py`, `kip1/kip_idle.py`, `shared/dxl_bus.py`, `shared/motors.py`, `shared/routines.py`, `shared/stamped.py`.
 4. `cd ~/kip && python3 dxl_bus.py` (read-only): both motors answer, no `MOTOR ALARM`.
 5. With the user watching: `timeout 60 python3 -u dance.py once groove`. It should look like the approved groove. Watch which way the "bow" leans too: `routines.py` has that as unconfirmed.
 6. Stop it halfway once (Ctrl-C): it must go to the rest pose and print `torque off (verified)`. Then start the service.
