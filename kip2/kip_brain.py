@@ -26,7 +26,7 @@ from pathlib import Path
 
 import dance
 from dxl_bus import DxlBus
-from motors import BOW, TICKS_PER_DEG, TURN, Motors, catch_stop_signals, finish_first
+from motors import BOW, COOL_C, TICKS_PER_DEG, TURN, Motors, catch_stop_signals, finish_first
 from spring import Spring
 from vision.perception import Perception, load_model
 
@@ -37,8 +37,6 @@ EMPTY_GAP = 5.0           # seconds of empty view before KIP will greet again (l
 FACING_DEG = 3.0          # "facing them" when within this many degrees
 TURN_TIMEOUT = 2.5        # don't turn for longer than this before greeting
 SLEEP_AT, WAKE_AT = "21:00", "07:00"   # the learner's schedule: dance all day, sleep at night
-MAX_TEMP = 65             # rest (torque off) at this temperature...
-COOL_TEMP = 55            # ...and resume once both motors are back down to this
 TEMP_EVERY = 46           # seconds between temperature checks: made between two dance moves, where a stall hardly shows
 TEMP_GAP_WAIT = 10        # after waiting this long for such a gap, any moment of dancing will do
 TEMP_LATEST = 75          # ...and never later than this, whatever KIP is doing
@@ -238,7 +236,7 @@ class Kip:
 
     def too_hot(self):
         try:
-            temps = self.motors.temperatures()
+            temps, why = self.motors.health()
         except IOError as err:
             self.failed_checks += 1
             log(f"   temperature check failed ({self.failed_checks} in a row): {err}")
@@ -249,21 +247,20 @@ class Kip:
         self.failed_checks = 0
         self.next_check(TEMP_EVERY, TEMP_LATEST)
         log(f"   temperatures {temps} C")
-        if max(temps.values()) < MAX_TEMP:
-            return False
-        log(f"   motors warm {temps} C: resting")
-        return True
+        if why:
+            log(f"   {why}: resting")
+        return bool(why)
 
     def wait_until_cool(self):
-        """Stay relaxed, checking every 30 s, until both motors are at or below COOL_TEMP."""
+        """Stay relaxed, checking every 30 s, until both motors are under COOL_C with no alarm."""
         self.relax()
         while True:
             try:
-                temps = self.motors.temperatures()
-                if max(temps.values()) <= COOL_TEMP:
+                temps, why = self.motors.health(resting=True)
+                if not why:
                     log(f"   cooled to {temps} C: waking up")
                     return
-                log(f"   resting to cool down: {temps} C (resume at {COOL_TEMP} C)")
+                log(f"   {why}: resting until under {COOL_C} C with no alarm")
             except IOError as err:
                 log(f"   resting to cool down, but can't read the temperature: {err}")
             time.sleep(30)
@@ -275,9 +272,9 @@ class Kip:
             log(f"started during sleep hours: sleeping until {self.wake_at}")
             while self.is_night():
                 time.sleep(30)
-        temps = self.motors.temperatures()
-        if max(temps.values()) >= MAX_TEMP:
-            print(f"Motors too warm at start {temps} C.", flush=True)
+        temps, why = self.motors.health()
+        if why:
+            log(f"{why} at start")
             self.wait_until_cool()
         self.wake_up()
         print(f"KIP is awake. Temperatures {temps} C. "

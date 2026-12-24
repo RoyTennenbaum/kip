@@ -133,6 +133,21 @@ def test_alarm_keeps_the_reading_and_logs_once():
     assert motors.bus.alarms[BOW] == 0
 
 
+def test_health_is_the_same_rule_for_both_robots():
+    for make in (kip1, kip2):
+        motors, m = make()
+        for temp, resting, ok in ((59, False, True), (60, False, False), (50, True, False), (49, True, True)):
+            for hot, other in ((TURN, BOW), (BOW, TURN)):
+                m[hot].mem[43], m[other].mem[43] = temp, 30
+                temps, why = motors.health(resting)
+                assert temps[hot] == temp and (why == "") == ok, (temp, resting, why)
+        m[TURN].mem[43] = m[BOW].mem[43] = 30
+        with contextlib.redirect_stdout(io.StringIO()):
+            for bits, ok in ((0x04, False), (0x20, False), (0x01, True), (0x02, True)):     # voltage, angle: only logged
+                m[BOW].error = bits
+                assert (motors.health()[1] == "") == ok, bits
+
+
 def test_alarm_doesnt_block_torque_off():
     motors, m = kip2()
     motors.torque_on(400, NO_RAMP)

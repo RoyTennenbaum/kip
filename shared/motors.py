@@ -25,6 +25,7 @@ TURN, BOW = 1, 2                    # motor 1 turns KIP left/right, motor 2 bows
 IDS = (TURN, BOW)
 TICKS_PER_DEG = 4096 / 360
 STOP_ALARMS = (0x04, 0x20)          # overheating, overload
+HOT_C, COOL_C = 60, 50              # both robots: rest at 60 C, until both motors are under 50 C (the MX-28 is rated to 80)
 MULTI_TURN = (4095, 4095)           # both stored limits at 4095 = multi-turn mode: no limits in the motor
 
 
@@ -62,6 +63,15 @@ class Motors:
 
     def temperatures(self):
         return {i: self.read(i, "temperature") for i in IDS}
+
+    def health(self, resting=False):
+        """(temperatures, why): why KIP must rest now, as text ("" = fine to move). The same rule for both robots.
+
+        resting: KIP is already resting for this, so it must get down under COOL_C, not just HOT_C.
+        Raises IOError if a motor can't be read: then we don't know, so don't start moving."""
+        temps = self.temperatures()
+        hot = max(temps.values()) >= (COOL_C if resting else HOT_C)
+        return temps, stop_alarms(self.bus) or (f"hot {temps}" if hot else "")
 
     def set_limits(self, sid, low, high):
         """Clamp this motor's goals to low..high (required for a multi-turn motor)."""

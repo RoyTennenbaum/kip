@@ -128,13 +128,13 @@ def test_voltage_and_angle_alarms_are_only_logged():
 def test_doesnt_start_with_an_alarm_or_too_hot():
     show = Show(once(), before=lambda m: setattr(m[BOW], "error", OVERLOAD))
     assert "not dancing" in show.out and show.goals == [] and show.error is None
-    show = Show(once(), before=lambda m: m[TURN].mem.__setitem__(43, 65))
-    assert "too hot" in show.out and show.goals == [] and show.error is None
+    show = Show(once(), before=lambda m: m[TURN].mem.__setitem__(43, 60))
+    assert "not dancing" in show.out and show.goals == [] and show.error is None
 
 
 def test_getting_hot_stops_after_the_loop():
-    show = Show(lambda: dance.run(120, "groove"), {8: lambda show: show.m[TURN].mem.__setitem__(43, 65)})
-    assert "loop 1 done" in show.out and "getting hot" in show.out and "loop 2" not in show.out and show.rested()
+    show = Show(lambda: dance.run(120, "groove"), {8: lambda show: show.m[TURN].mem.__setitem__(43, 60)})
+    assert "loop 1 done" in show.out and "hot {1: 60" in show.out and "loop 2" not in show.out and show.rested()
 
 
 def test_lost_replies_dont_change_the_timing():
@@ -178,6 +178,14 @@ def test_idle_cools_down():
     show = Show(kip_idle.main, {200: temp(55), 300: temp(49), 400: stop},
                 before=lambda m: m[TURN].mem.__setitem__(43, 62))
     assert show.goals[0][0] >= 300 and show.out.count("resting until under") == 1
+
+
+def test_idle_cools_down_after_a_hot_dance():
+    def temp(value):
+        return lambda show: show.m[TURN].mem.__setitem__(43, value)
+    show = Show(kip_idle.main, {20: temp(60), 50: temp(59), 300: temp(49), 400: stop})     # 59 is not cool enough
+    assert not [g for g in show.goals if 60 < g[0] < 300] and [g for g in show.goals if g[0] >= 300]
+    assert show.out.count("resting until under") == 1
 
 
 if __name__ == "__main__":

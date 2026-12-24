@@ -226,7 +226,15 @@ def busy(t):                                                      # a new visito
 def test_heat_is_noticed_with_constant_visitors():
     show = Show(400, visits=busy, events={100: heat, 250: cool})
     assert show.out.count("greeting #") > 20
-    assert "motors warm" in show.out and "cooled to" in show.out and show.relaxed() and show.error is None
+    assert "hot {1: 70" in show.out and "cooled to" in show.out and show.relaxed() and show.error is None
+
+
+def test_overheating_or_overload_alarm_rests():
+    for bits, name in ((0x04, "overheating"), (0x20, "overload")):
+        show = Show(400, events={100: lambda show: setattr(show.m[BOW], "error", bits),
+                                 250: lambda show: setattr(show.m[BOW], "error", 0)})
+        assert f"ID 2: {name}: resting" in show.out and "cooled to" in show.out, show.out
+        assert show.relaxed() and show.error is None and goals_while_relaxed() == 0
 
 
 def test_temperature_checks_wait_for_a_gap_but_not_forever():

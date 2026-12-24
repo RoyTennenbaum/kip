@@ -36,7 +36,6 @@ BOW_SAFE = (1591, 3179)         # hand-measured bow range
 MAX_SPEED = {TURN: 400, BOW: 120}  # ~273 deg/s turn, ~82 deg/s bow
 ACCEL = {TURN: 60, BOW: 10}        # x 8.583 deg/s^2: turn ~515 (snappy), bow ~86 (smooth)
 START_SPEED = 30                # speed cap while torque comes on
-TEMP_STOP = 65                  # deg C
 SEND_GAP_S = 0.003              # quiet time on the bus after each goal packet
 ALARM_CHECK_S = 0.25            # look for motor alarms this often during a move...
 ALARM_ROOM_S = 0.06             # ...unless the move ends sooner than this (two unanswered reads take ~45 ms)
@@ -86,20 +85,18 @@ def wait(bus, seconds):
 
 def run(secs=30, style="basic", loops=None):
     """Dance for `secs` seconds (or exactly `loops` loops). KeyboardInterrupt (Ctrl-C / SIGTERM)
-    still ends in the rest pose with torque off, then propagates to the caller."""
+    still ends in the rest pose with torque off, then propagates to the caller.
+    Returns why KIP must rest now (too hot, or a motor alarm), "" = it's fine."""
     routine, turn_deg, bow_deg, beat = STYLES[style]
     with DxlBus() as bus:
         ensure_multi_turn(bus)
         motors = Motors(bus)
         start = motors.positions()
-        temps = motors.temperatures()
+        temps, why = motors.health()
         print(f"start pose {start}, temps {temps}", flush=True)
-        if max(temps.values()) >= TEMP_STOP:
-            print("too hot, not dancing")
-            return
-        if alarms := stop_alarms(bus):
-            print(f"motor alarm ({alarms}), not dancing", flush=True)
-            return
+        if why:
+            print(f"{why}: not dancing", flush=True)
+            return why
         t_amp, b_amp = int(turn_deg * TICKS_PER_DEG), int(bow_deg * TICKS_PER_DEG)
         motors.set_limits(TURN, start[TURN] - t_amp, start[TURN] + t_amp)
         motors.set_limits(BOW, *BOW_SAFE)
@@ -128,13 +125,14 @@ def run(secs=30, style="basic", loops=None):
                         break
                     move(int(tf * t_amp), int(bf * b_amp), beats * beat)
                 loop += 1
-                temps = motors.temperatures()
+                temps, why = motors.health()
                 print(f"loop {loop} done, temps {temps}", flush=True)
-                if max(temps.values()) >= TEMP_STOP:
-                    print("getting hot, stopping")
+                if why:
+                    print(f"{why}: stopping", flush=True)
                     break
         except MotorAlarm as alarm:
-            print(f"motor alarm ({alarm}), stopping", flush=True)
+            why = str(alarm)
+            print(f"motor alarm ({why}), stopping", flush=True)
         finally:
             with finish_first():
                 try:
@@ -145,6 +143,7 @@ def run(secs=30, style="basic", loops=None):
                     where = "at rest pose" if torque_is_on else "not moved"
                     print(f"{where}, torque off (verified)" if motors.torque_off()
                           else "WARNING: torque-off not confirmed", flush=True)
+        return why
 
 
 def main():
