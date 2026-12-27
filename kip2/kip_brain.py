@@ -13,6 +13,7 @@ States                 turn motor aims at          bow motor aims at        leav
   TURNING              the person                  upright                  facing them (3 deg), or 2.5 s
   HELLO                person (LIVE) + recorded    recorded bow             gesture finished -> DANCING, disarm
                        turn offsets
+While kip1 is there, DANCING is the shared dance (duet.py, conductor.py), otherwise kip2's own (dance.py).
 Greeting re-arms only after the view has been empty for EMPTY_GAP seconds (the learner's choice).
 
 Around that, class Kip runs the day: waking up, cooling down, sleeping, stopping. However it ends (time up, a stop
@@ -25,6 +26,8 @@ import time
 from pathlib import Path
 
 import dance
+import duet
+from conductor import Conductor
 from dxl_bus import DxlBus
 from kip_link import Link
 from motors import BOW, COOL_C, TICKS_PER_DEG, TURN, Motors, catch_stop_signals, finish_first
@@ -51,6 +54,7 @@ NO_RAMP = {TURN: 0, BOW: 0}   # no acceleration ramp in the motors, for the same
 # spring settings per state and motor: (omega, max speed deg/s, max accel deg/s^2)
 FEEL = {
     "DANCING": {TURN: (25, 80, 500), BOW: (25, 60, 400)},
+    "TOGETHER": duet.FEEL,                                     # DANCING with kip1
     "TURNING": {TURN: (8, 90, 300),  BOW: (8, 60, 300)},
     # while greeting, the turn motor keeps following the person smoothly (see perception.py),
     # and the bow motor plays the recorded gesture faithfully
@@ -70,6 +74,7 @@ class Brain:
         self.upright = max(low + swing, min(high - swing, upright))
         self.springs = {TURN: Spring(here[TURN]), BOW: Spring(here[BOW])}
         self.facing = float(here[TURN])                            # where the dance is centred
+        self.part, self.start_at = duet.whole_part("kip2"), None   # start_at: of the dance with kip1, None = alone
         self.armed = True                                          # may greet the next person
         self.seen_since = None                                     # start of the current sighting
         self.enter("DANCING")
@@ -77,9 +82,7 @@ class Brain:
     def enter(self, state):
         self.state, self.t0 = state, time.time()
         self.move, self.between_moves = None, False                 # between_moves: True on the tick a new move starts
-        for motor_id, s in self.springs.items():
-            omega, v, a = FEEL[state][motor_id]
-            s.omega, s.max_v, s.max_a = omega, v * TICKS_PER_DEG, a * TICKS_PER_DEG
+        self.feel(state)
         if state == "HELLO":                                         # kip1 reacts at once, so both bow together
             self.link.say_hello(time.monotonic())
         if state == "DANCING":
@@ -91,6 +94,20 @@ class Brain:
         print(f"-> {state}"
               + ("" if state != "DANCING" else f"   (greeting {'armed' if self.armed else 'off until the view is empty'})"),
               flush=True)
+
+    def feel(self, name):
+        for motor_id, s in self.springs.items():
+            omega, v, a = FEEL[name][motor_id]
+            s.omega, s.max_v, s.max_a = omega, v * TICKS_PER_DEG, a * TICKS_PER_DEG
+
+    def dance_move(self, now, t):
+        """(which move, {motor: offset}): with kip1 straight from the clock, alone from when this dance began."""
+        target = None if self.start_at is None else duet.target_at(self.part, now - self.start_at)
+        self.feel("DANCING" if target is None else "TOGETHER")
+        if target is None:
+            return dance.offsets(t)
+        move, turn_deg, dip_deg = target
+        return move, {TURN: turn_deg * TICKS_PER_DEG, BOW: dip_deg * TICKS_PER_DEG}     # dip = higher numbers on kip2
 
     def person_steady(self, now):
         """True once a person has really been seen over NOTICE_AFTER seconds (short dropouts allowed)."""
@@ -113,7 +130,7 @@ class Brain:
             if self.armed and steady:
                 self.enter("TURNING")
                 return self.targets(now)
-            move, off = dance.offsets(t)
+            move, off = self.dance_move(now, t)
             self.between_moves = self.move is not None and move != self.move
             self.move = move
             return {TURN: self.facing + off[TURN], BOW: self.upright + off[BOW]}
@@ -149,6 +166,7 @@ class Kip:
     """KIP's day around the Brain. `awake` means torque is on: goals are only ever sent while it's True."""
     def __init__(self, motors, hello, to_motor, sleep_at, wake_at, link):
         self.motors, self.hello, self.to_motor, self.link = motors, hello, to_motor, link
+        self.conductor = Conductor(link)
         self.sleep_at, self.wake_at = sleep_at, wake_at
         self.brain = self.eyes = None
         self.awake = False
@@ -297,6 +315,7 @@ class Kip:
                 last = next_tick = time.time()
                 continue
             self.link.tick(time.monotonic())                      # sends whatever is due to kip1; never waits
+            self.brain.start_at = self.conductor.tick(time.monotonic(), now)
             self.brain.tick(now, min(now - last, 0.1) or 1 / RATE)
             last = now
             if self.check_due(now) and self.too_hot():

@@ -27,6 +27,7 @@ import random
 import sys
 import time
 
+import duet
 import hello_bow
 from dxl_bus import DxlBus, write_verified
 from motors import BOW, IDS, MULTI_TURN, TICKS_PER_DEG, TURN, Motors, catch_stop_signals, finish_first, stop_alarms
@@ -59,6 +60,7 @@ HELLO_DEPTH = 1.0               # 1 = the same as kip2 (116 deg, from folded dow
 HELLO_RATE = 50
 HELLO_SPRING = (25, 180, 1500)  # omega, max speed deg/s, max accel deg/s^2: kip2's FEEL["HELLO"][BOW]
 HELLO_SPEED = 400               # the motor's speed cap during the hello: only a safety net
+HEALTH_S = 30                   # dancing together: check the temperatures this often
 LISTEN_S = 0.02                 # ask for visitors this often during a move
 
 
@@ -81,6 +83,17 @@ def ensure_multi_turn(bus):
     time.sleep(0.25)
 
 
+def check_alarms(bus):
+    """Raises MotorAlarm if a motor reports overheating or overload."""
+    for s in IDS:
+        try:
+            bus.read(s, "temperature", tries=1)     # any reply carries the alarm bits
+        except IOError:
+            pass                                    # one lost reply is normal; a dead motor fails at the health check
+    if alarms := stop_alarms(bus):
+        raise MotorAlarm(alarms)
+
+
 def wait(bus, seconds, visitor=lambda: False):
     """Wait out a move, watching for alarms. The motors do the move by themselves, so reading here stalls nothing,
     and the wait ends on time however long the reads took. Returns True at once if a visitor arrives."""
@@ -92,21 +105,17 @@ def wait(bus, seconds, visitor=lambda: False):
             return True
         if left > ALARM_ROOM_S and time.monotonic() >= next_check:
             next_check = time.monotonic() + ALARM_CHECK_S
-            for s in IDS:
-                try:
-                    bus.read(s, "temperature", tries=1)     # any reply carries the alarm bits
-                except IOError:
-                    pass                                    # one lost reply is normal; a dead motor fails at loop end
-            if alarms := stop_alarms(bus):
-                raise MotorAlarm(alarms)
+            check_alarms(bus)
         time.sleep(max(0.0, min(LISTEN_S, end - time.monotonic())))
     return False
 
 
-def run(secs=30, style="basic", loops=None, until=lambda: False, visitor=lambda: False):
+def run(secs=30, style="basic", loops=None, until=lambda: False, visitor=lambda: False,
+        partner=lambda: None):
     """Dance without breaks for `secs` seconds (or exactly `loops` loops), or until `until()` is true at the end of a
     loop. Style "any" picks a random one each loop. `visitor()` is asked all the time: once it's true, KIP drops
-    its move, bows hello (unless a motor is hot or has an alarm) and then dances on. KeyboardInterrupt (Ctrl-C / SIGTERM)
+    its move, bows hello (unless a motor is hot or has an alarm) and then dances on.
+    `partner()`: the clock time at which a dance together with kip2 started, or None = dance alone. KeyboardInterrupt (Ctrl-C / SIGTERM)
     still ends in the rest pose with torque off, then propagates to the caller.
     Returns why KIP must rest now (too hot, or a motor alarm), "" = it's fine."""
     with DxlBus() as bus:
@@ -148,6 +157,68 @@ def run(secs=30, style="basic", loops=None, until=lambda: False, visitor=lambda:
                 time.sleep(1 / HELLO_RATE)
             motors.write(BOW, "goal_acceleration", ACCEL[BOW])
 
+        def together():
+            """Dance with kip2 (duet.py) for as long as it says so: 50 goals a second, straight from the clock.
+            Returns why KIP must rest, "" = it's fine."""
+            part = duet.whole_part("kip1")
+            swing = max(abs(turn) for turn, _, _ in part) * TICKS_PER_DEG
+            motors.set_limits(TURN, start[TURN] - swing, start[TURN] + swing)
+            here = motors.positions()
+            springs = {s: Spring(here[s]) for s in IDS}
+            print("dancing together with kip2", flush=True)
+
+            def feel(sid, omega, speed, accel):
+                spring = springs[sid]
+                spring.omega, spring.max_v, spring.max_a = omega, speed * TICKS_PER_DEG, accel * TICKS_PER_DEG
+            for s in IDS:
+                feel(s, *duet.FEEL[s])
+                motors.write(s, "goal_acceleration", 0)        # the springs shape the motion, not the motors
+            last = next_alarm = time.monotonic()
+            next_health, bow_began, hold = last + HEALTH_S, None, 0
+            why = ""
+            while (start_at := partner()) is not None and time.time() < t_end:
+                now = time.monotonic()
+                if visitor():
+                    temps, why = motors.health()
+                    if why:
+                        break
+                    print(f"greeting a visitor, temps {temps}", flush=True)
+                    turn = springs[TURN]
+                    bow_began, hold = now, turn.pos + math.copysign(turn.vel ** 2 / (2 * turn.max_a), turn.vel)
+                    feel(BOW, *HELLO_SPRING)
+                if bow_began is not None and now - bow_began >= hello_bow.SECONDS:
+                    bow_began = None                           # done: the clock says where to join the dance again
+                    feel(BOW, *duet.FEEL[BOW])
+
+                if bow_began is not None:
+                    forward = HELLO_DEPTH * hello_bow.forward_deg(now - bow_began)
+                    goal = {TURN: hold, BOW: HELLO_START + forward * TICKS_PER_DEG}
+                else:
+                    _, turn_deg, dip_deg = duet.target_at(part, time.time() - start_at) or (0, 0, 0)
+                    goal = {TURN: start[TURN] + turn_deg * TICKS_PER_DEG, BOW: DANCE_POSE - dip_deg * TICKS_PER_DEG}
+                dt = min(now - last, 0.1)
+                last = now
+                cur.update({s: motors.clamp(s, springs[s].step(goal[s], dt)) for s in IDS})
+                motors.send(cur, {s: HELLO_SPEED for s in IDS})
+
+                if now >= next_alarm:
+                    next_alarm = now + ALARM_CHECK_S
+                    time.sleep(SEND_GAP_S)
+                    check_alarms(bus)
+                    if until():
+                        break
+                if now >= next_health:
+                    next_health = now + HEALTH_S
+                    temps, why = motors.health()
+                    print(f"together, temps {temps}", flush=True)
+                    if why:
+                        break
+                time.sleep(max(0.0, 1 / HELLO_RATE - (time.monotonic() - now)))
+            time.sleep(SEND_GAP_S)
+            for s in IDS:
+                motors.write(s, "goal_acceleration", ACCEL[s])
+            return why
+
         torque_is_on = False
         try:
             motors.torque_on(START_SPEED, ACCEL)               # every step verified; relaxes both if one fails
@@ -160,12 +231,17 @@ def run(secs=30, style="basic", loops=None, until=lambda: False, visitor=lambda:
             t_end = math.inf if loops else time.time() + secs
             loop = 0
             while time.time() < t_end and (loops is None or loop < loops) and not until():
+                if partner() is not None:
+                    if why := together():
+                        print(f"{why}: stopping", flush=True)
+                        break
+                    continue
                 name = random.choice(list(STYLES)) if style == "any" else style
                 routine, turn_deg, bow_deg, beat = STYLES[name]
                 t_amp, b_amp = int(turn_deg * TICKS_PER_DEG), int(bow_deg * TICKS_PER_DEG)
                 motors.set_limits(TURN, start[TURN] - t_amp, start[TURN] + t_amp)
                 for tf, bf, beats in routine:
-                    if time.time() >= t_end:
+                    if time.time() >= t_end or partner() is not None:
                         break
                     if move(int(tf * t_amp), int(bf * b_amp), beats * beat, visitor):
                         temps, why = motors.health()

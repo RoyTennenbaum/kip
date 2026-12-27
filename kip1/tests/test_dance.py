@@ -18,6 +18,7 @@ sys.path[:0] = [str(KIP1), str(SHARED), str(SHARED / "tests")]
 from fake_motors import FakeClock, FakeSerial, goals_while_relaxed, kip1_motors, run_tests      # first: fakes serial
 
 import dance                                                      # noqa: E402
+import duet                                                       # noqa: E402
 import hello_bow                                                  # noqa: E402
 import kip_idle                                                   # noqa: E402
 from motors import BOW, TURN, catch_stop_signals                  # noqa: E402
@@ -174,6 +175,9 @@ class FakeLink:
     def __init__(self, mail):
         self.mail, self.start = list(mail), time.time()
 
+    def tick(self, now):
+        pass
+
     def receive(self):
         here = [m for m in self.mail if m[0] <= time.time() - self.start][:50]
         del self.mail[:len(here)]
@@ -281,6 +285,62 @@ def test_no_bow_when_hot_or_with_an_alarm():
     for trouble in (hot, alarm(OVERHEATING)):
         show = idle({40: trouble, 100: stop}, mail=hello(40.01))
         assert bows(show) == [] and "resting until under" in show.out and not [g for g in show.goals if g[0] > 60]
+
+
+def announced(start, first, last):
+    """kip2's messages: `start` = when the dance starts, repeated every second from `first` to `last`."""
+    zero = [None]
+
+    class Announcement(dict):                                     # start_at by the pretend clock, once that runs
+        def __getitem__(self, key):
+            if key == "start_at":
+                return zero[0] + start
+            return super().__getitem__(key)
+    return zero, [(t, Announcement(type="dance", start_at=0)) for t in range(first, last)]
+
+
+def dance_with_kip2(events, start, first, last, extra=(), **kw):
+    zero, mail = announced(start, first, last)
+    real = FakeLink.__init__
+
+    def init(self, mail):
+        real(self, mail)
+        zero[0] = self.start
+    FakeLink.__init__ = init
+    try:
+        return idle(events, mail=sorted(mail + list(extra), key=lambda m: m[0]), **kw)
+    finally:
+        FakeLink.__init__ = real
+
+
+def follows_the_clock(show, start, a, b):
+    part = duet.whole_part("kip1")
+    for t, turn, *_ in show.goals:
+        if a < t < b:
+            wanted = [duet.target_at(part, t - start - late / 50)[1] for late in range(40)]
+            assert min(wanted) - 2 <= (turn + 20) * 360 / 4096 <= max(wanted) + 2, (t, turn)
+
+
+def test_dances_together_by_the_clock_and_greets_in_between():
+    show = dance_with_kip2({200: stop}, 22, 20, 120, extra=hello(60))
+    assert show.error is None and len(bows(show)) == 1 and 60 < bows(show)[0] < 61.5
+    follows_the_clock(show, 22, 30, 60)
+    follows_the_clock(show, 22, 67, 128)                          # joins again after the hello
+    assert "together, temps" in show.out and show.goals[-2][0] > 190                       # and then dances on alone
+    close = [(a, b) for a, b in zip(show.goals, show.goals[1:]) if 24 < a[0] < 128]
+    assert max(b[0] - a[0] for a, b in close) < 0.06 and max(abs(b[1] - a[1]) for a, b in close) < 25
+    assert show.m[TURN].mem[24] == show.m[BOW].mem[24] == 0 and goals_while_relaxed() == 0
+
+
+def test_alarm_heat_and_stop_while_together():
+    def hot(show):
+        show.m[TURN].mem[43] = 60
+    show = dance_with_kip2({60: alarm(OVERLOAD), 100: stop}, 22, 20, 100)
+    assert not [g for g in show.goals if g[0] > 60.4] and "resting until" in show.out
+    show = dance_with_kip2({60: hot, 130: stop}, 22, 20, 130)
+    assert not [g for g in show.goals if g[0] > 60 + dance.HEALTH_S + 1] and "resting until" in show.out
+    show = dance_with_kip2({62: stop}, 22, 20, 100, extra=hello(60))
+    assert show.error is None and show.m[BOW].word(30) == dance.DANCE_POSE and show.m[TURN].mem[24] == 0
 
 
 def test_old_hellos_are_not_answered():

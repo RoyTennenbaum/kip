@@ -41,6 +41,7 @@ class FakeDetector:                                               # always sees 
 sys.modules["vision.camera"] = types.SimpleNamespace(Camera=FakeCamera)
 sys.modules["vision.person_detector"] = types.SimpleNamespace(PersonDetector=FakeDetector)
 
+import duet                                                       # noqa: E402
 import hello_bow                                                  # noqa: E402
 import kip_brain                                                  # noqa: E402
 import kip_link                                                   # noqa: E402
@@ -150,7 +151,7 @@ class Show:
     events: {seconds from the start: function(show)}, in time order.
     eyes_start: called when the camera starts."""
     def __init__(self, seconds, asleep=(-7200, -3600), visits=lambda t: False, events=None, eyes_start=lambda: None,
-                 temp=40):
+                 temp=40, kip1=lambda t: False):
         self.m, out, self.error = kip2_motors(2000, 2100), io.StringIO(), None
         self.m[TURN].mem[43] = temp
         self.clock = clock = FakeClock()
@@ -186,6 +187,9 @@ class Show:
 
             def tick(self, now):
                 show.ticks += 1
+
+            def receive(self):                                    # kip1 is there when kip1(seconds) is true
+                return [{"type": "alive"}] if kip1(clock.now - clock.start) else []
 
         show, real_link = self, kip_link.Link
         real, argv = perception.Perception, sys.argv
@@ -240,6 +244,27 @@ def test_kip1_is_told_once_per_visitor_as_the_hello_starts():
     assert len(show.sent) == 2, f"2 visitors, but kip1 was told {len(show.sent)} times"
     for (when, printed), arrives in zip(show.sent, (10, 30)):
         assert arrives < when < arrives + 4 and printed.rstrip().splitlines()[-1].endswith("-> TURNING"), printed
+
+
+def test_dances_with_kip1_only_while_it_is_there():
+    show = Show(120, kip1=lambda t: 20 < t < 60)
+    here, gone = (show.out.index(text) for text in ("kip1 is here", "kip1 went silent"))
+    assert here < gone and show.out.count("kip1 is here") == 1 and show.error is None and show.relaxed()
+
+
+def test_the_shared_dance_follows_the_clock_even_after_a_hello():
+    with FakeClock() as clock:
+        stage = Stage(clock, turn=2100, bow=2186)
+        stage.brain.start_at = clock.now + 1
+        stage.play(20)
+        stage.eyes.person = 2100
+        ticks = stage.play(12)
+        stage.eyes.person = None
+        assert "HELLO" in states(ticks)
+        middle = stage.brain.facing
+        for now, _, turn, _ in stage.play(30)[100:]:              # 2 s to join again
+            wanted = [duet.target_at(stage.brain.part, now - stage.brain.start_at - late / 50)[1] for late in range(40)]
+            assert min(wanted) - 2 <= (turn - middle) * 360 / 4096 <= max(wanted) + 2, now
 
 
 def test_kip1_has_the_same_bow():

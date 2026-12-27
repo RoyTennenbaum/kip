@@ -55,6 +55,23 @@ def test_goes_silent_and_comes_back():
     assert f.kip2_is_here(200 + s + 0.5) is True, "even a repeated hello shows kip2 is here"
 
 
+
+def test_dance_start():
+    now_clock, f, s = follower.time.time(), Follower(), follower.SILENT_S
+    assert f.dance_start(100) is None
+    assert f.on_message({"type": "dance", "start_at": now_clock - 50}, 100) is False
+    assert f.dance_start(101) == now_clock - 50
+    f.on_message(ALIVE, 100 + s)
+    assert f.dance_start(100 + s + 0.5) is None, "kip2 is here but stopped announcing: dance alone"
+
+
+def test_strange_start_times_are_ignored():
+    for value in ("soon", None, True, float("nan"), float("inf"), 0, -5, 1e300, [1]):
+        f = Follower()
+        f.on_message({"type": "dance", "start_at": value}, 100)
+        assert f.dance_start(100) is None, value
+
+
 failed = 0
 for name, test in list(globals().items()):
     if name.startswith("test_"):

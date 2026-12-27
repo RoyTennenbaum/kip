@@ -1,7 +1,7 @@
 """Messages between the robots over the lab Wi-Fi: small JSON dicts in UDP packets.
 
 UDP is "send and hope": a packet can be lost, repeated or late, and nobody tells us. So the messages are made for that:
-"alive" is sent again every second, and each hello is sent 3 times with one id (the receiver ignores repeats).
+"alive" and "dance" are sent again every second, and each hello is sent 3 times with one id (the receiver ignores repeats).
 
 Usage, from a robot's main loop (nothing here ever waits, so it can't stall the motors):
     link = Link("kip1.local")
@@ -25,7 +25,7 @@ LOOKUP_RETRY_S = 5
 MAX_BYTES = 1024
 MAX_PER_CALL = 50                       # a flood of packets can't trap us in receive()
 
-FIELDS = {"alive": (), "hello": ("id",)}    # known message types -> the fields each must have
+FIELDS = {"alive": (), "hello": ("id",), "dance": ("start_at",)}    # known message types -> the fields each must have
 
 
 class Link:
@@ -34,6 +34,7 @@ class Link:
         self.addr = None                # the peer's IP address, once found
         self.next_alive = None          # when the next "alive" is due (None = right away)
         self.pending = []               # [(when due, message)]: hello copies still to send
+        self.dance_start = None         # set this to a clock time to announce a dance, every second
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("", port))
         self.sock.setblocking(False)
@@ -67,6 +68,8 @@ class Link:
         """Send whatever is due. Called from the main loop on purpose: if that loop hangs, "alive" stops too."""
         if self.next_alive is None or now >= self.next_alive:
             self._send({"type": "alive"})
+            if self.dance_start is not None:
+                self._send({"type": "dance", "start_at": self.dance_start})
             self.next_alive = now + ALIVE_EVERY_S
         due = [msg for when, msg in self.pending if when <= now]
         self.pending = [(when, msg) for when, msg in self.pending if when > now]
