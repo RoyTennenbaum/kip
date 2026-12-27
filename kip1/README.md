@@ -25,7 +25,7 @@ With Raspberry Pi Imager: **Raspberry Pi OS Lite (64-bit)**, then in the setting
 ```powershell
 cd <repo>\kip1
 & "C:\Windows\System32\OpenSSH\ssh.exe" -i $HOME\.ssh\kip_ed25519 milab-kip-white@192.168.57.32 "mkdir -p ~/kip ~/.config/systemd/user"
-& "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 dance.py kip_idle.py follower.py ..\shared\dxl_bus.py ..\shared\kip_link.py ..\shared\motors.py ..\shared\routines.py ..\shared\schedule.py ..\shared\stamped.py milab-kip-white@192.168.57.32:kip/
+& "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 dance.py kip_idle.py follower.py ..\shared\dxl_bus.py ..\shared\hello_bow.py ..\shared\kip_link.py ..\shared\motors.py ..\shared\routines.py ..\shared\schedule.py ..\shared\spring.py ..\shared\stamped.py milab-kip-white@192.168.57.32:kip/
 & "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 setup\kip.service milab-kip-white@192.168.57.32:.config/systemd/user/
 & "C:\Windows\System32\OpenSSH\scp.exe" -i $HOME\.ssh\kip_ed25519 setup\setup.sh milab-kip-white@192.168.57.32:
 & "C:\Windows\System32\OpenSSH\ssh.exe" -t -i $HOME\.ssh\kip_ed25519 milab-kip-white@192.168.57.32 "bash ~/setup.sh"
@@ -58,7 +58,7 @@ while someone is logged in. **KIP starts moving about 10 s later**, so keep the 
 ### Dance once (`dance.py`)
 Styles: `basic` (sway, nods, look and bob, wiggle, dip) and `groove` (turn hits, freeze and surprise,
 a two-way head roll, robot ticks, a shimmy and a bow finale; ~19 s per loop).
-KIP first rises to upright, dances, then settles into a slight lean-back with torque off.
+KIP first glides to its dance pose (folded down, like kip2), dances, then goes back to it with torque off.
 This pauses the service, dances one groove loop, then resumes the service:
 ```powershell
 & "C:\Windows\System32\OpenSSH\ssh.exe" -i $HOME\.ssh\kip_ed25519 milab-kip-white@192.168.57.32 'export XDG_RUNTIME_DIR=/run/user/$(id -u); systemctl --user stop kip; cd ~/kip && python3 dance.py once groove; systemctl --user start kip'
@@ -104,7 +104,7 @@ Get-FileHash -Algorithm MD5 dance.py
 
 ## Motor bus facts
 Dynamixel MX-28 x2 on the Butter HAT: `/dev/ttyAMA0`, Protocol 1.0, 57600 baud.
-ID 1 = turn (multi-turn mode), ID 2 = bow (forward = lower numbers, upright ~3002, safe 1591..3179).
+ID 1 = turn (multi-turn mode), ID 2 = bow (forward = higher numbers, upright 2936, safe 1598..3177).
 The bus is half-duplex: GPIO18 HIGH = send, LOW = listen, switched back after a timed busy-wait (not
 `ser.flush()`, which returns too late and makes the motors look dead). Only one program may use the bus at a time.
 The numbers are kip1's: kip2 has a different calibration, so never run kip1's `dance.py` on kip2.

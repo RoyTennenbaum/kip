@@ -35,7 +35,27 @@ Deploy = scp the changed files, then confirm with `md5sum` on both sides. User-s
 
 - **Never run anything that moves the motors without asking the user first.**
 - Only one program may use a robot's motor bus: stop its `kip` service before running anything else that talks to the motors.
+- **With torque off, both KIPs stay in whatever position they are left in** (the user, 2026-12-27; kip1 was read at rest mid-path, pitch 2227, moving 0 ticks). They don't fall or go limp, so never ask the user to hold or support them, for measuring or for stopping a service.
 - Every motion lives inside that robot's safety pattern (verified torque-on, clamped goals, settle, verified torque-off); see each robot's CLAUDE.md.
+
+## Vocabulary (use exactly these words with the user, always)
+
+Agreed 2026-12-27. Directions are the **robot's own**, never the viewer's, following the common robotics convention (ROS REP 103: x forward, y left, z up).
+
+| Word | Meaning |
+|---|---|
+| **front** | the side KIP's face is on |
+| **base** / **body** | the part that stands on the table / the part that moves on it |
+| **yaw** (motor 1; "turn" in the code) | rotating left/right around the vertical axis. **Left = positive**: counterclockwise seen from above |
+| **pitch** (motor 2; "bow" in the code) | tilting forward/backward. **Forward = positive**: face towards the floor |
+| **rearmost** | the point on motor 2's path where the head is furthest back. Not a stop: past it the body goes down to low |
+| **low** | the far end of motor 2's backward travel: the body has leaned back and then slid down as low as it goes, face still to the front |
+| **upright** | body straight up, pitch 0° |
+| **home** | yaw 0°: the direction KIP should face when nothing is happening |
+| **hard stop** / **soft limit** | where the body physically can't go further / the slightly smaller limit the code obeys |
+| **ticks** | the motor's raw position numbers, 4096 per full turn (1° = 11.4 ticks) |
+
+Speak in degrees from upright/home with these signs. Pitch degrees are **motor 2's angle**, not the body's lean: a linkage turns it into one fixed path (forward lean, upright, back lean, down to low; same on both robots, see `kip1/CLAUDE.md`). Raw ticks: **yaw left = higher on both robots; pitch forward = higher on kip1, lower on kip2**. Both were hand-measured with the user on 2026-12-27; the tables are in each robot's CLAUDE.md, and the two pitch ranges match to within a degree.
 
 ## shared/
 
@@ -44,9 +64,10 @@ Deploy = scp the changed files, then confirm with `md5sum` on both sides. User-s
 - `schedule.py`: the sleep hours both robots share (21:00–07:00).
 - `stamped.py`: `stamp_output()` puts the date and time on every output line of both services, crash text included, so don't add stamps to messages.
 - `tools/checkup.py` (laptop only, read-only): `python3 shared/tools/checkup.py [days]` reports both robots' service state, temperatures and problems from `kip.log`. It finds problems by their wording (`PROBLEMS`): when you add or reword an error message, update that list.
-- `routines.py`: the dances as pure data (`BASIC`, `GROOVE`), in `choreography.py`'s format. Each robot scales them itself. Which way bow + leans is unconfirmed; see its docstring.
-- **kip1 runs the refactored code since 2026-12-27; kip2 still runs its old code** (from 2026-12-20). kip2's first deploy is all at once, with the user present, keeping a backup on the robot: see "First deploy of the refactor" in `kip2/CLAUDE.md`. Copying `shared/dxl_bus.py` to kip2 on its own breaks its service.
-- `kip_link.py`: `Link`, UDP/JSON messages between the robots (port 5005): "alive" every second, each hello sent 3 times with one id. Nothing in it waits, so it is safe in a motor loop. kip1's rules for the messages are the user's code, `kip1/follower.py`. kip2 sends a hello when it starts TURNING to a visitor (the user's choice: a head start for kip1), and kip1 bows after its current move. Laptop tests: `shared/tests/test_kip_link.py`, `kip1/tests/test_follower.py`, and `shared/tests/test_two_robots.py` (both real programs at once, real time, ~25 s).
+- `hello_bow.py`: kip2's recorded hello as degrees forward of where it starts (folded down), so kip1 makes the same one. `spring.py`: `Spring`, the glide toward a target that both robots use for it.
+- `routines.py`: the dances as pure data (`BASIC`, `GROOVE`), in `choreography.py`'s format. Each robot scales them itself. Bow + = dip, - = rise, around the folded dance pose both robots share.
+- **Both robots run the refactored code since 2026-12-27.** Always deploy `shared/*.py` together with the robot's own files: they depend on each other. kip2 keeps a copy of its old code in `~/robot-before-refactor`.
+- `kip_link.py`: `Link`, UDP/JSON messages between the robots (port 5005): "alive" every second, each hello sent 3 times with one id. Nothing in it waits, so it is safe in a motor loop. kip1's rules for the messages are the user's code, `kip1/follower.py`. kip2 sends a hello the moment its own HELLO starts, and kip1 drops its move and bows at once (the user's decision 2026-12-27 after watching both: they should greet together; it replaces "finish the current move first"). Laptop tests: `shared/tests/test_kip_link.py`, `kip1/tests/test_follower.py`, and `shared/tests/test_two_robots.py` (both real programs at once, real time, ~25 s).
 - Only `dxl_bus.py` may import hardware libraries (serial, GPIO), and `fake_motors.py` stands in for those. Everything must test on the laptop.
 
 ## Two-robot plan (in progress)
@@ -54,10 +75,10 @@ Deploy = scp the changed files, then confirm with `md5sum` on both sides. User-s
 Ideas chosen: 1 synced dance, 4 kip2's hello triggers kip1's bow, 5 "conversation" (face each other, take turns, both look at a visitor). kip2 = conductor, kip1 = follower that falls back to its solo loop if kip2 goes silent. Messages = small JSON over UDP (`shared/kip_link.py`), carrying intent only, never motor numbers. Each robot moves only its own motors, inside its own safety pattern.
 - Timing: dances start at an agreed clock time (`start_at`), and both robots compute every move from that time with `choreography.pose_at`, so errors don't add up. Wi-Fi delay was 14–174 ms.
 - Repeated messages must be harmless: hellos carry an `id` (ignore duplicates), dance starts are resent with the same `start_at`.
-- **The user's decision: hello takes precedence over everything**, including a duet, so kip1's dance must be interruptible between moves.
+- **The user's decision: hello takes precedence over everything**, including a duet, so kip1's dance is interruptible at any moment.
 - Teaching mode: the user writes the core logic (`pose_at`, kip1's message rules, kip1's drift-free loop, the conductor's duet decision, the conversation state machine). Claude writes the plumbing, gives specs + laptop tests, and asks understanding questions.
 
-Milestones: 0 back up kip2 (done) + check clocks/latency → 1 `kip_link` heartbeats → 2 `pose_at` (user, laptop) → 3 shared hello → 4 synced dance → 5 conversation.
+Milestones: 0 back up kip2 (done) + check clocks/latency → 1 `kip_link` heartbeats → 2 `pose_at` (user, laptop) → 3 shared hello (done 2026-12-27: 4 visits, both robots greeted in the same second each time) → 4 synced dance (next) → 5 conversation.
 
 ## Conventions
 
