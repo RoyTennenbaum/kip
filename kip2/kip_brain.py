@@ -35,7 +35,7 @@ from vision.perception import Perception, load_model
 
 RATE = 50
 NOTICE_AFTER = 0.5        # seconds a person must be seen before KIP reacts (learner's choice)
-DROPOUT = 0.3             # a gap in detections shorter than this still counts as "seen"
+DROPOUT = 0.45            # a gap in detections shorter than this still counts as "seen" (one missed look: 5 per second)
 EMPTY_GAP = 5.0           # seconds of empty view before KIP will greet again (learner's choice)
 FACING_DEG = 3.0          # "facing them" when within this many degrees
 TURN_TIMEOUT = 2.5        # don't turn for longer than this before greeting
@@ -93,13 +93,13 @@ class Brain:
               flush=True)
 
     def person_steady(self, now):
-        """True once a person has been seen for NOTICE_AFTER seconds (short dropouts allowed)."""
+        """True once a person has really been seen over NOTICE_AFTER seconds (short dropouts allowed)."""
         seen = now - self.eyes.last_seen < DROPOUT
         if not seen:
             self.seen_since = None
         elif self.seen_since is None:
             self.seen_since = now
-        return seen and now - self.seen_since >= NOTICE_AFTER
+        return seen and self.eyes.last_seen - self.seen_since >= NOTICE_AFTER
 
     def targets(self, now):
         """The state machine: decide the targets, and when to switch state."""

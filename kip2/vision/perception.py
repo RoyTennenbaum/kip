@@ -15,6 +15,8 @@ from vision.camera import Camera
 from vision.person_detector import PersonDetector
 
 FRAME_W = 640
+LOOKS_PER_S = 5          # searches for people per second. Non-stop on 4 cores, the Pi reached 86 C and slowed itself down
+DETECTOR_THREADS = 2     # processor cores for the detector: leaves the others free for the 50 Hz motion
 HYSTERESIS_DEG = 1.5     # ignore target changes smaller than this (detector jitter)
 CALIBRATION = Path(__file__).resolve().parents[1] / "data" / "pointing_calibration.json"
 
@@ -37,7 +39,7 @@ class Perception:
     interpreter and its own core, so the control loop keeps its rhythm.
     """
 
-    def __init__(self, to_motor, start_target, hysteresis_deg=HYSTERESIS_DEG, threads=4):
+    def __init__(self, to_motor, start_target, hysteresis_deg=HYSTERESIS_DEG, threads=DETECTOR_THREADS):
         self.threads = threads
         self._target = mp.Value("d", float(start_target), lock=False)
         self._x = mp.Value("d", -1.0, lock=False)                 # -1 = nobody in view
@@ -55,6 +57,7 @@ class Perception:
         cam, detector = Camera(), PersonDetector(threads=self.threads)
         try:
             while not self._stop.is_set():
+                started = time.monotonic()
                 frame, stamp = cam.get()
                 people = detector.detect(frame)
                 self._age.value = time.time() - stamp
@@ -66,6 +69,7 @@ class Perception:
                     self._last_seen.value = time.time()
                 else:
                     self._x.value = -1.0
+                self._stop.wait(max(0.0, 1 / LOOKS_PER_S - (time.monotonic() - started)))     # rest until the next look
         finally:
             cam.close()
 

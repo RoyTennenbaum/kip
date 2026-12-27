@@ -123,7 +123,7 @@ def test_short_sighting_is_ignored():
     with FakeClock() as clock:
         stage = Stage(clock)
         stage.eyes.person = 2300
-        stage.play(0.1)                                           # DROPOUT adds 0.3 s, so ~0.2 s would be enough
+        stage.play(0.1)
         stage.eyes.person = None
         assert states(stage.play(5)) == ["DANCING"]
 
@@ -363,6 +363,31 @@ def test_perception_process():
     assert eyes.x == 100.0 and eyes.target == to_motor(100.0) and time.time() - eyes.last_seen < 1
     eyes.close()
     assert not eyes._proc.is_alive()
+
+
+def test_detector_rests_between_looks():
+    looks, real = perception.mp.Value("i", 0), perception.PersonDetector
+
+    class Counting(FakeDetector):
+        def detect(self, frame):
+            looks.value += 1
+            return super().detect(frame)
+    perception.PersonDetector = Counting
+    try:
+        eyes = perception.Perception(lambda x: x, 0)
+        eyes.start()
+        time.sleep(2)
+        eyes.close()
+    finally:
+        perception.PersonDetector = real
+    assert 7 <= looks.value <= 11, f"{looks.value} looks in 2 s, wanted about 10"
+
+
+def test_one_glimpse_is_not_a_visitor_but_one_missed_look_is_forgiven():
+    glimpse = Show(20, visits=lambda t: 10 <= t < 10.02)
+    assert "greeting #" not in glimpse.out
+    missed = Show(20, visits=lambda t: any(abs(t - s) < 0.011 for s in (10, 10.4, 10.6, 10.8)))      # 10.2 was missed
+    assert missed.out.count("greeting #") == 1
 
 
 def test_closing_eyes_that_never_opened():
