@@ -2,10 +2,8 @@
 
 Each robot scales the fractions to its own degrees and beat length (kip1: STYLES in its dance.py).
 
-Which way is bow +? UNCONFIRMED: the dances were written with + = lean forward/down, but on both robots the code ADDS
-the fraction to the motor position, and forward is LOWER numbers, so + probably leans back. The "bow", "dip" and "rise"
-comments below may be the wrong way round. Watch a robot before relying on either. Don't flip the signs: groove was
-approved exactly as it moves now.
+Bow + = dip (down, towards low), bow - = rise. Both robots dance folded down (pitch about -86 deg), where tilting the
+bow motor mostly changes the height. In motor numbers: kip1 subtracts the fraction, kip2 adds it (measured 2026-12-27).
 """
 import math
 

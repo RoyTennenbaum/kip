@@ -32,6 +32,8 @@ class FakeMotor:
             if (low, high) != (4095, 4095) and not low <= data[0] | data[1] << 8 <= high:
                 return
         self.mem[addr:addr + len(data)] = data
+        if addr == 30 and self.mem[24]:             # with torque on it is at its goal at once (a real one takes time)
+            self.mem[36:38] = data[:2]
 
 
 class FakeSerial:
@@ -79,7 +81,7 @@ sys.modules["lgpio"] = types.SimpleNamespace(
     gpiochip_close=lambda _: 0, gpio_write=lambda _h, _p, level: pin.update(level=level))
 
 
-def kip1_motors(turn=-20, bow=3150):
+def kip1_motors(turn=-20, bow=1953):
     """kip1: the turn motor is multi-turn (both stored limits 4095)."""
     return _connect(FakeMotor(4095, 4095, turn), FakeMotor(0, 4095, bow))
 

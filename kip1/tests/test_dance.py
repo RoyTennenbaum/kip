@@ -18,6 +18,7 @@ sys.path[:0] = [str(KIP1), str(SHARED), str(SHARED / "tests")]
 from fake_motors import FakeClock, FakeSerial, goals_while_relaxed, kip1_motors, run_tests      # first: fakes serial
 
 import dance                                                      # noqa: E402
+import hello_bow                                                  # noqa: E402
 import kip_idle                                                   # noqa: E402
 from motors import BOW, TURN, catch_stop_signals                  # noqa: E402
 
@@ -54,7 +55,7 @@ class Show:
 
     def rested(self):
         """Ended in the rest pose with torque confirmed off."""
-        return (self.m[TURN].mem[24] == self.m[BOW].mem[24] == 0 and self.m[BOW].word(30) == dance.REST_BACK
+        return (self.m[TURN].mem[24] == self.m[BOW].mem[24] == 0 and self.m[BOW].word(30) == dance.DANCE_POSE
                 and self.out.rstrip().endswith("at rest pose, torque off (verified)"))
 
 
@@ -79,15 +80,22 @@ def test_normal_run():
         assert len(show.goals) == len(routine) + 2                # rise + moves + rest
         for (a, *_), (b, *_), (_, _, beats) in zip(show.goals[1:], show.goals[2:], routine):
             assert abs(b - a - beats * beat - dance.SEND_GAP_S) < 1e-3
-        assert all(abs(g[1] + 20) <= turn_deg * 4096 / 360 and 1591 <= g[2] <= 3179 for g in show.goals)
+        assert all(abs(g[1] + 20) <= turn_deg * 4096 / 360 and 1598 <= g[2] <= 3177 for g in show.goals)
         assert goals_while_relaxed() == 0
 
 
-def test_starting_folded_forward():
-    show = Show(once(), bow=1539)                                 # below BOW_SAFE
+def test_the_measured_directions():
+    assert dance.UPRIGHT - dance.DANCE_POSE == 983 and dance.HELLO_START < dance.DANCE_POSE     # folded = LOWER numbers
+    show = Show(lambda: dance.run(style="basic", loops=1))
+    nod_dip, nod_rise = show.goals[5][2], show.goals[6][2]        # basic's first nod: (0, 1), (0, -0.6)
+    assert nod_dip < dance.DANCE_POSE < nod_rise
+
+
+def test_starting_at_the_forward_hard_stop():
+    show = Show(once(), bow=3229)                                 # outside BOW_SAFE
     seconds, _, bow, _, speed = show.goals[0]
-    assert bow == dance.UPRIGHT and speed <= 66                   # up to ~45 deg/s, not a jump
-    assert show.goals[1][0] - seconds > 2.8 and show.rested()
+    assert bow == dance.DANCE_POSE and speed <= 66                   # up to ~45 deg/s, not a jump
+    assert show.goals[1][0] - seconds > 2.4 and show.rested()
 
 
 def test_stop_mid_dance():
@@ -191,7 +199,7 @@ def test_idle_dances_without_breaks_and_stops_cleanly():
     assert show.error is None and "stopped" in show.out and times[-1] >= 3600
     assert max(b - a for a, b in zip(times, times[1:])) < 3        # the longest gap is one move
     assert show.out.count("torque on (verified)") == 1 and "(basic)" in show.out and "(groove)" in show.out
-    assert all(abs(g[1] + 20) <= 45 * 4096 / 360 and 1591 <= g[2] <= 3179 for g in show.goals)
+    assert all(abs(g[1] + 20) <= 45 * 4096 / 360 and 1598 <= g[2] <= 3177 for g in show.goals)
     assert show.m[TURN].mem[24] == show.m[BOW].mem[24] == 0 and goals_while_relaxed() == 0
 
 
@@ -230,7 +238,8 @@ def test_idle_cools_down_after_a_hot_dance():
 
 
 # --- hello ---
-DEEP = dance.UPRIGHT - int(25 * 4096 / 360)                       # only the hello bows this far
+def forward(goal):
+    return (goal[2] - dance.HELLO_START) * 360 / 4096
 
 
 def hello(at, id=1):
@@ -238,21 +247,32 @@ def hello(at, id=1):
 
 
 def bows(show):
-    """When each hello bow started."""
-    deep = [g[0] for g in show.goals if g[2] == DEEP]
-    return deep[::2]                                              # each bow sends the deep goal twice: down, hold
+    """When each hello bow passed 30 degrees forward (the dances never do)."""
+    return [b[0] for a, b in zip(show.goals, show.goals[1:]) if forward(a) < 30 <= forward(b)]
 
 
-def test_bows_once_per_visitor_then_dances_on():
+def test_bows_at_once_like_kip2_then_dances_on():
     alive = [(t, {"type": "alive"}) for t in range(200)]
     mail = sorted(alive + hello(40) + hello(90, id=2), key=lambda m: m[0])
     show = idle({200: stop}, mail=mail)
     assert show.error is None and len(bows(show)) == 2, bows(show)
-    assert all(0 <= at - sent < 2 for at, sent in zip(bows(show), (40, 90))), bows(show)      # after the current move
-    for at in bows(show):
-        turn, bow = zip(*[g[1:3] for g in show.goals if at <= g[0] < at + 3.9])
-        assert bow == (DEEP, DEEP, dance.UPRIGHT) and set(turn) == {-20}, (turn, bow)
+    for sent in (40, 90):
+        during = [g for g in show.goals if sent + 0.15 < g[0] < sent + 4]
+        assert len(during) > 180 and len({g[1] for g in during}) == 1             # 50 goals a second, no turning
+        assert 114 < max(map(forward, during)) <= 116.1
+        for g in [g for g in during if g[0] > sent + 0.6]:                       # the recorded curve, slightly behind
+            near = [hello_bow.forward_deg(g[0] - sent - late / 100) for late in range(0, 30)]
+            assert min(near) - 1 <= forward(g) <= max(near) + 1, (g[0] - sent, forward(g))
+    steps = [abs(forward(b) - forward(a)) for a, b in zip(show.goals, show.goals[1:]) if b[0] - a[0] < 0.03]
+    assert max(steps) < 5                                                        # never a jump
+    assert show.m[BOW].mem[73] == dance.ACCEL[BOW] or show.m[BOW].mem[24] == 0
     assert show.out.count("torque on (verified)") == 1 and show.goals[-2][0] > 190
+
+
+def test_stop_in_the_middle_of_a_bow():
+    show = idle({41.5: stop}, mail=hello(40))
+    assert show.error is None and show.m[BOW].word(30) == dance.DANCE_POSE
+    assert show.goals[-1][4] * 7.78 * 3.5 > show.goals[-2][2] - dance.DANCE_POSE > 300    # back before torque goes off
 
 
 def test_no_bow_when_hot_or_with_an_alarm():

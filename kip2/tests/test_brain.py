@@ -41,6 +41,7 @@ class FakeDetector:                                               # always sees 
 sys.modules["vision.camera"] = types.SimpleNamespace(Camera=FakeCamera)
 sys.modules["vision.person_detector"] = types.SimpleNamespace(PersonDetector=FakeDetector)
 
+import hello_bow                                                  # noqa: E402
 import kip_brain                                                  # noqa: E402
 import kip_link                                                   # noqa: E402
 from dxl_bus import DxlBus                                        # noqa: E402
@@ -233,12 +234,18 @@ def test_program_sleeps_and_wakes():
     assert order == sorted(order) and show.relaxed() and show.error is None
 
 
-def test_kip1_is_told_once_per_visitor_when_turning_starts():
+def test_kip1_is_told_once_per_visitor_as_the_hello_starts():
     show = Show(60, visits=lambda t: 10 < t < 13 or 30 < t < 33)
     assert show.out.count("greeting #") == 2 and show.ticks > 1000
     assert len(show.sent) == 2, f"2 visitors, but kip1 was told {len(show.sent)} times"
     for (when, printed), arrives in zip(show.sent, (10, 30)):
-        assert arrives < when < arrives + 1, f"told {when - arrives:.1f} s after the visitor came: too late or too early"
+        assert arrives < when < arrives + 4 and printed.rstrip().splitlines()[-1].endswith("-> TURNING"), printed
+
+
+def test_kip1_has_the_same_bow():
+    body, ticks = HELLO["body_positions"], 4096 / 360
+    for i, position in enumerate(body[:-1]):
+        assert abs(min(116, (body[0] - position) / ticks) - hello_bow.forward_deg(i / HELLO["rate"])) < 1.5, i
 
 
 # --- 1. temperature ---

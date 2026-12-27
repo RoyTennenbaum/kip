@@ -80,7 +80,7 @@ class Brain:
         for motor_id, s in self.springs.items():
             omega, v, a = FEEL[state][motor_id]
             s.omega, s.max_v, s.max_a = omega, v * TICKS_PER_DEG, a * TICKS_PER_DEG
-        if state == "TURNING":
+        if state == "HELLO":                                         # kip1 reacts at once, so both bow together
             self.link.say_hello(time.monotonic())
         if state == "DANCING":
             self.facing = self.springs[TURN].pos                     # dance wherever KIP is now facing
