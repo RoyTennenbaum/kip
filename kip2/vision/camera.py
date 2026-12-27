@@ -4,7 +4,8 @@ Why a thread? A webcam keeps capturing whether or not you read from it, and the 
 queues a few frames. If your loop is slower than the camera (the detector takes ~0.1 s,
 the camera delivers a frame every ~0.033 s), reading "the next frame" gives you an old one
 that waited in the queue, and the robot reacts to the past. A background thread reads
-continuously and keeps only the latest frame, so get() is always as fresh as possible.
+continuously, so the queue stays empty. It only DECODES a picture (JPEG -> pixels) when get() asks
+for one: decoding all 30 a second and using 5 kept the Pi needlessly warm.
 """
 import threading
 import time
@@ -20,26 +21,34 @@ class Camera:
         self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
         if not self.cap.isOpened():
             raise RuntimeError(f"can't open camera {device}")
-        self.frame, self.stamp, self.count = None, 0.0, 0
-        self.lock = threading.Lock()
+        self.frame, self.stamp = None, 0.0
+        self.wanted, self.ready = threading.Event(), threading.Event()
         self.running = True
         self.thread = threading.Thread(target=self._reader, daemon=True)
         self.thread.start()
         while self.frame is None:                      # wait for the first frame
-            time.sleep(0.01)
+            self.get()
 
     def _reader(self):
         while self.running:
-            ok, frame = self.cap.read()
-            if ok:
-                with self.lock:
-                    self.frame, self.stamp = frame, time.time()
-                    self.count += 1
+            if not self.cap.grab():                    # take the next picture off the queue, without decoding it
+                time.sleep(0.01)
+                continue
+            stamp = time.time()
+            if self.wanted.is_set():
+                ok, frame = self.cap.retrieve()        # decode it
+                if ok:
+                    self.frame, self.stamp = frame, stamp
+                    self.wanted.clear()
+                    self.ready.set()
 
     def get(self):
-        """Newest frame (BGR, as OpenCV stores colours) and the time it was captured."""
-        with self.lock:
-            return self.frame.copy(), self.stamp
+        """The next frame (BGR, as OpenCV stores colours) and the time it was captured. For one caller at a time.
+        If the camera stops delivering, the last frame again after 1 s."""
+        self.ready.clear()
+        self.wanted.set()
+        self.ready.wait(timeout=1)
+        return self.frame, self.stamp
 
     def close(self):
         self.running = False

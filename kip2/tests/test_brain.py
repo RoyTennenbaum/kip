@@ -372,13 +372,13 @@ def test_perception_process():
     assert not eyes._proc.is_alive()
 
 
-def test_detector_rests_between_looks():
+def looks_in_2_s(people):
     looks, real = perception.mp.Value("i", 0), perception.PersonDetector
 
     class Counting(FakeDetector):
         def detect(self, frame):
             looks.value += 1
-            return super().detect(frame)
+            return super().detect(frame) if people else []
     perception.PersonDetector = Counting
     try:
         eyes = perception.Perception(lambda x: x, 0)
@@ -387,7 +387,12 @@ def test_detector_rests_between_looks():
         eyes.close()
     finally:
         perception.PersonDetector = real
-    assert 7 <= looks.value <= 11, f"{looks.value} looks in 2 s, wanted about 10"
+    return looks.value
+
+
+def test_detector_rests_between_looks():
+    assert 7 <= looks_in_2_s(people=True) <= 11                   # 5 per second
+    assert 3 <= looks_in_2_s(people=False) <= 5                   # 2 per second
 
 
 def test_one_glimpse_is_not_a_visitor_but_one_missed_look_is_forgiven():
