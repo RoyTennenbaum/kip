@@ -4,10 +4,10 @@
 Styles:
   basic  - sway, nods, look left/right with a bob, wiggle, dip (turn +-25 deg, bow +-10 deg)
   groove - "huh?" look, turn hits, groove step, freeze + surprise, two-way head roll,
-           robot ticks, shimmy, sweep + rise + deep bow finale (turn +-45 deg, bow +-12 deg)
+           robot ticks, shimmy, sweep + rise + deep bow finale (turn +-35 deg, bow +-12 deg)
 
 Stability rules (learned on video 2026-12-03: fast bow reversals rock the base):
-- The TURN joint (ID 1, yaw) does the big, punchy moves: it barely tips the base.
+- The TURN joint (ID 1, yaw) does the big moves: it barely tips the base.
 - The BOW joint (ID 2, pitch) moves smoothly; no rapid back-and-forth.
 - Both motors use the MX-28 Goal Acceleration ramp, so every move eases in and out.
 
@@ -35,7 +35,7 @@ UPRIGHT = 3002                  # bow motor when KIP stands straight (forward bo
 REST_BACK = 3150                # end pose: slight lean back, settles there safely with torque off
 BOW_SAFE = (1591, 3179)         # hand-measured bow range
 MAX_SPEED = {TURN: 400, BOW: 120}  # ~273 deg/s turn, ~82 deg/s bow
-ACCEL = {TURN: 60, BOW: 10}        # x 8.583 deg/s^2: turn ~515 (snappy), bow ~86 (smooth)
+ACCEL = {TURN: 25, BOW: 10}        # x 8.583 deg/s^2: turn ~215 (was 60: too snappy), bow ~86 (smooth)
 START_SPEED = 30                # speed cap while torque comes on
 SEND_GAP_S = 0.003              # quiet time on the bus after each goal packet
 ALARM_CHECK_S = 0.25            # look for motor alarms this often during a move...
@@ -44,7 +44,7 @@ ALARM_ROOM_S = 0.06             # ...unless the move ends sooner than this (two 
 # style -> (routine, turn_deg, bow_deg, beat seconds)
 STYLES = {
     "basic": (BASIC, 25, 10, 0.55),
-    "groove": (GROOVE, 45, 12, 0.45),
+    "groove": (GROOVE, 35, 12, 0.65),    # DRAFT, will change (2026-12-27, softer than groove-approved: 45 deg, 0.45 s)
 }
 
 

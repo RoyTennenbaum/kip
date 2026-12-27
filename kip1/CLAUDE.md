@@ -16,11 +16,13 @@ When running a dance, verify the output contains `torque on (verified)` and ends
 
 ## First deploy of the refactor (all at once, the user present)
 
+**Done 2026-12-27** (test dance ran well; the on-robot backup was deleted at the user's request, the old code is commit `f7cfd13`). Still untested on the robot: the hello bow. Kept for reference:
+
 1. Compare the robot's `md5sum`s of `dance.py`, `kip_idle.py` and `dxl_bus.py` with `git show f7cfd13:kip1/<file> | md5sum`. If one differs, bring that change into the repo first.
 2. Stop the service, then save a copy: `cp -a ~/kip ~/kip-before-refactor`.
 3. Copy together to `~/kip/`: `kip1/dance.py`, `kip1/kip_idle.py`, `kip1/follower.py`, `shared/dxl_bus.py`, `shared/kip_link.py`, `shared/motors.py`, `shared/routines.py`, `shared/schedule.py`, `shared/stamped.py`. Check `timedatectl` on the robot: right local time and time zone, or it sleeps at the wrong hours (kip1 had no sleep hours before).
 4. `cd ~/kip && python3 dxl_bus.py` (read-only): both motors answer, no `MOTOR ALARM`.
-5. With the user watching: `timeout 60 python3 -u dance.py once groove`. It should look like the approved groove. Watch which way the "bow" leans too: `routines.py` has that as unconfirmed.
+5. With the user watching: `timeout 60 python3 -u dance.py once groove`. It should look like the approved groove, but slower and softer. Watch which way the "bow" leans too: `routines.py` has that as unconfirmed.
 6. Stop it halfway once (Ctrl-C): it must go to the rest pose and print `torque off (verified)`. Then start the service.
 
 `kip.service` is unchanged. To go back: stop the service, `cp ~/kip-before-refactor/*.py ~/kip/`, start it. (The extra files left behind do no harm.)
@@ -35,7 +37,7 @@ When running a dance, verify the output contains `torque on (verified)` and ends
 - `follower.py`: the rules for kip2's messages (the user's code). `tests/test_follower.py` tests it.
 - `tests/test_dance.py`: laptop test (`python3 kip1/tests/test_dance.py`) of `dance.py` and `kip_idle.py` with pretend motors and clock.
 - `kip_idle.py` + `setup/kip.service`: systemd user service (installed at `~/.config/systemd/user/kip.service`): dances without breaks in random styles and sleeps 21:00–07:00 (`shared/schedule.py`; user's decision 2026-12-24: no rests except for heat or alarms), cool-down by the shared temperature rule, SIGTERM → clean rest. Logs to `~/kip/kip.log`. Linger enabled 2026-12-20.
-- Approved version: the git tag `groove-approved` (groove tested and approved on the robot 2026-12-03); restore with `git show groove-approved:dance.py > kip1/dance.py` (in that commit the file is at the top level). The refactored `dance.py` sends exactly the same goals and speeds at the same times (compared on the laptop 2026-12-23). The approved file still runs by hand with today's `shared/`, but doesn't stop on motor alarms, and `kip_idle.py` can't use it (no "any" style). The robot keeps its own frozen copy in `~/kip/approved/`; don't edit it.
+- Approved version: the git tag `groove-approved` (groove tested and approved on the robot 2026-12-03); restore with `git show groove-approved:dance.py > kip1/dance.py` (in that commit the file is at the top level). The refactored `dance.py` made exactly the same moves (compared on the laptop 2026-12-23) until 2026-12-27, when the user found groove too snappy: now 35° turns (was 45°), 0.65 s beats (was 0.45), turn acceleration 25 (was 60, both styles). The user calls this a **draft dance**: it ran well on the robot, but will change. The approved file still runs by hand with today's `shared/`, but doesn't stop on motor alarms, and `kip_idle.py` can't use it (no "any" style). The robot keeps its own frozen copy in `~/kip/approved/`; don't edit it.
 - `setup/setup.sh`: one-time OS setup the user runs (sudo asks once): UART freed via `miniuart-bt`, serial console off, venv.
 - Deleted from the repo, recoverable: bring-up diagnostics (`probe_*.py`, `find_*.py` incl. the hand-measuring `find_limits.py`, `dxl_ping.py`) via `git show 3248757:<file>`; `old-card/` (boot files from the original Butter SD card) via `50f7e10`. Copies of the diagnostics may still be in `~/kip/` on the robot.
 

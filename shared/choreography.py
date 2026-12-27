@@ -3,7 +3,7 @@
 A routine is a list of moves (turn_frac, bow_frac, beats), the same format as dance.py:
   - turn_frac, bow_frac: where to BE at the END of this move, as a fraction of the robot's
     own range (-1 .. 1). Each robot turns fractions into its own motor numbers.
-  - beats: how long the move lasts, in beats. beat_s = seconds per beat (0.45 for groove).
+  - beats: how long the move lasts, in beats. beat_s = seconds per beat (0.65 for groove).
 
 Move i starts when move i-1 ends. The routine loops forever: after the last move, move 0 again.
 

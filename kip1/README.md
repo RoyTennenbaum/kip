@@ -71,7 +71,7 @@ from the repo root in bash/WSL, not PowerShell, whose `>` changes the file's enc
 ```bash
 cp ~/kip/approved/dance_2026-12-03_groove-approved.py ~/kip/dance.py
 ```
-Today's `dance.py` makes exactly the same moves, and also stops if a motor reports overheating or overload.
+Today's `dance.py` makes the same moves more slowly and softly, and also stops if a motor reports overheating or overload.
 
 ### The `kip` service
 On the robot, after logging in:
