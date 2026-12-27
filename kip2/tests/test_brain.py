@@ -110,13 +110,13 @@ def test_greets_once_until_the_view_is_empty():
         assert "HELLO" in states(stage.play(10))
         assert states(stage.play(20)) == ["DANCING"]              # still there: no second hello
         stage.eyes.person = None
-        stage.play(3)
+        stage.play(1.2)
         stage.eyes.person = 2300
-        assert states(stage.play(5)) == ["DANCING"]               # away for only 3 s: still no
+        assert states(stage.play(5)) == ["DANCING"]               # away for only 1.2 s: still no
         stage.eyes.person = None
         stage.play(5.5)
         stage.eyes.person = 2300
-        assert "HELLO" in states(stage.play(5))                   # away for over 5 s: yes
+        assert "HELLO" in states(stage.play(5))                   # away for over 2 s: yes
 
 
 def test_short_sighting_is_ignored():

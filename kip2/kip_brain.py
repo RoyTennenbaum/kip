@@ -36,7 +36,7 @@ from vision.perception import Perception, load_model
 RATE = 50
 NOTICE_AFTER = 0.5        # seconds a person must be seen before KIP reacts (learner's choice)
 DROPOUT = 0.45            # a gap in detections shorter than this still counts as "seen" (one missed look: 5 per second)
-EMPTY_GAP = 5.0           # seconds of empty view before KIP will greet again (learner's choice)
+EMPTY_GAP = 2.0           # seconds of empty view before KIP will greet again (learner's choice)
 FACING_DEG = 3.0          # "facing them" when within this many degrees
 TURN_TIMEOUT = 2.5        # don't turn for longer than this before greeting
 TEMP_EVERY = 46           # seconds between temperature checks: made between two dance moves, where a stall hardly shows
@@ -89,7 +89,7 @@ class Brain:
             self.greetings = getattr(self, "greetings", 0) + 1
             print(f"greeting #{self.greetings}", flush=True)
         print(f"-> {state}"
-              + ("" if state != "DANCING" else f"   (greeting {'armed' if self.armed else 'off until the view is empty 5 s'})"),
+              + ("" if state != "DANCING" else f"   (greeting {'armed' if self.armed else 'off until the view is empty'})"),
               flush=True)
 
     def person_steady(self, now):
