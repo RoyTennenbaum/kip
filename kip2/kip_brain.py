@@ -9,7 +9,7 @@ Structure (lessons 15-16):
   SPRINGS + 50 Hz loop decide HOW to get there smoothly, so every state change is a glide
 
 States                 turn motor aims at          bow motor aims at        leave when
-  DANCING              dance around facing         dance around upright     person steady 0.5 s AND greeting armed
+  DANCING              dance around home           dance around upright     person steady 0.5 s AND greeting armed
   TURNING              the person                  upright                  facing them (3 deg), or 2.5 s
   HELLO                person (LIVE) + recorded    recorded bow             gesture finished -> DANCING, disarm
                        turn offsets
@@ -40,6 +40,7 @@ RATE = 50
 NOTICE_AFTER = 0.5        # seconds a person must be seen before KIP reacts (learner's choice)
 DROPOUT = 0.45            # a gap in detections shorter than this still counts as "seen" (one missed look: 5 per second)
 EMPTY_GAP = 2.0           # seconds of empty view before KIP will greet again (learner's choice)
+HOME = 2076               # turn motor when KIP faces home (yaw 0), hand-measured 2026-12-27: the middle of every dance
 FACING_DEG = 3.0          # "facing them" when within this many degrees
 TURN_TIMEOUT = 2.5        # don't turn for longer than this before greeting
 TEMP_EVERY = 46           # seconds between temperature checks: made between two dance moves, where a stall hardly shows
@@ -73,7 +74,6 @@ class Brain:
         swing = dance.MAX_SWING[BOW]
         self.upright = max(low + swing, min(high - swing, upright))
         self.springs = {TURN: Spring(here[TURN]), BOW: Spring(here[BOW])}
-        self.facing = float(here[TURN])                            # where the dance is centred
         self.part, self.start_at = duet.whole_part("kip2"), None   # start_at: of the dance with kip1, None = alone
         self.armed = True                                          # may greet the next person
         self.seen_since = None                                     # start of the current sighting
@@ -85,8 +85,6 @@ class Brain:
         self.feel(state)
         if state == "HELLO":                                         # kip1 reacts at once, so both bow together
             self.link.say_hello(time.monotonic())
-        if state == "DANCING":
-            self.facing = self.springs[TURN].pos                     # dance wherever KIP is now facing
         if state == "HELLO":
             self.aim = self.springs[TURN].pos                        # greet toward where it's facing
             self.greetings = getattr(self, "greetings", 0) + 1
@@ -133,7 +131,7 @@ class Brain:
             move, off = self.dance_move(now, t)
             self.between_moves = self.move is not None and move != self.move
             self.move = move
-            return {TURN: self.facing + off[TURN], BOW: self.upright + off[BOW]}
+            return {TURN: HOME + off[TURN], BOW: self.upright + off[BOW]}
 
         if self.state == "TURNING":
             goal = self.eyes.target

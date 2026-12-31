@@ -261,10 +261,20 @@ def test_the_shared_dance_follows_the_clock_even_after_a_hello():
         ticks = stage.play(12)
         stage.eyes.person = None
         assert "HELLO" in states(ticks)
-        middle = stage.brain.facing
         for now, _, turn, _ in stage.play(30)[100:]:              # 2 s to join again
             wanted = [duet.target_at(stage.brain.part, now - stage.brain.start_at - late / 50)[1] for late in range(40)]
-            assert min(wanted) - 2 <= (turn - middle) * 360 / 4096 <= max(wanted) + 2, now
+            assert min(wanted) - 2 <= (turn - kip_brain.HOME) * 360 / 4096 <= max(wanted) + 2, now
+
+
+def test_faces_home_again_after_a_hello():
+    with FakeClock() as clock:
+        stage = Stage(clock)
+        stage.eyes.person = 2900                                  # 72 deg to the left
+        ticks = stage.play(8)
+        stage.eyes.person = None
+        assert max(t[2] for t in ticks if t[1] == "HELLO") > 2850
+        after = [t[2] for t in stage.play(60)[250:]]              # more than one round of its own dance (48 s)
+        assert abs((max(after) + min(after)) / 2 - kip_brain.HOME) < 5 * 4096 / 360
 
 
 def test_kip1_has_the_same_bow():
