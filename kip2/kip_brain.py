@@ -10,7 +10,7 @@ Structure (lessons 15-16):
 
 States                 turn motor aims at          bow motor aims at        leave when
   DANCING              dance, turned from home     dance around upright     person steady 0.5 s AND greeting armed
-  TURNING              the person                  upright                  facing them (3 deg), or 2.5 s
+  TURNING              the person                  upright                  facing them (3 deg), or 3 s
   HELLO                person (LIVE) + recorded    recorded bow             gesture finished -> DANCING, disarm
                        turn offsets
 While kip1 is there, DANCING is the shared dance (duet.py, conductor.py), otherwise kip2's own (dance.py).
@@ -40,7 +40,8 @@ from vision.perception import Perception, load_model
 
 RATE = 50
 NOTICE_AFTER = 0.5        # seconds a person must be seen before KIP reacts (learner's choice)
-DROPOUT = 0.45            # a gap in detections shorter than this still counts as "seen" (one missed look: 5 per second)
+DROPOUT = 1.25            # a gap in detections shorter than this still counts as "seen" (one missed look: 2 per second)
+LOOK_JITTER = 0.1         # two looks in a row can be this much less than 0.5 s apart, and still count as NOTICE_AFTER
 EMPTY_GAP = 2.0           # seconds of empty view before KIP will greet again (learner's choice)
 HOME = 2076               # turn motor when KIP faces home (yaw 0), hand-measured 2026-12-27
 MIDDLE = HOME + round(AWAY["kip2"] * TICKS_PER_DEG)     # the middle of every dance: away from the front
@@ -125,8 +126,8 @@ class Brain:
         if not seen:
             self.seen_since = None
         elif self.seen_since is None:
-            self.seen_since = now
-        return seen and self.eyes.last_seen - self.seen_since >= NOTICE_AFTER
+            self.seen_since = self.eyes.last_seen
+        return seen and self.eyes.last_seen - self.seen_since >= NOTICE_AFTER - LOOK_JITTER
 
     def targets(self, now):
         """The state machine: decide the targets, and when to switch state."""

@@ -16,9 +16,7 @@ from vision.person_detector import PersonDetector
 
 FRAME_W = 640
 # Searches for people per second. They are what heats the Pi: non-stop on 4 cores it reached 86 C and slowed itself down.
-LOOKS_PER_S = 5          # while somebody is in view, or was less than STAY_ALERT_S ago
-QUIET_LOOKS_PER_S = 2    # while nobody is: a visitor is noticed at most 0.3 s later
-STAY_ALERT_S = 3
+LOOKS_PER_S = 2          # always, also while somebody is in view. kip_brain.py's DROPOUT and LOOK_JITTER depend on it
 DETECTOR_THREADS = 2     # processor cores for the detector: leaves the others free for the 50 Hz motion
 HYSTERESIS_DEG = 1.5     # ignore target changes smaller than this (detector jitter)
 CALIBRATION = Path(__file__).resolve().parents[1] / "data" / "pointing_calibration.json"
@@ -72,9 +70,7 @@ class Perception:
                     self._last_seen.value = time.time()
                 else:
                     self._x.value = -1.0
-                alert = time.time() - self._last_seen.value < STAY_ALERT_S
-                pace = 1 / (LOOKS_PER_S if alert else QUIET_LOOKS_PER_S)
-                self._stop.wait(max(0.0, pace - (time.monotonic() - started)))                # rest until the next look
+                self._stop.wait(max(0.0, 1 / LOOKS_PER_S - (time.monotonic() - started)))                # rest until the next look
         finally:
             cam.close()
 

@@ -99,7 +99,7 @@ def test_dance_turn_hello_dance():
         assert states(ticks) == ["DANCING", "TURNING", "HELLO", "DANCING"], states(ticks)
         assert len(stage.looks) == 1 and abs(stage.looks[0] - (2600 - kip_brain.HOME) * 360 / 4096) < 1e-6      # for kip1
         starts = {s: next(t for t, state, *_ in ticks if state == s) for s in ("TURNING", "HELLO")}
-        assert 0.5 <= starts["TURNING"] - seen_at <= 0.56
+        assert 0.4 <= starts["TURNING"] - seen_at <= 0.56
         assert 0.3 < starts["HELLO"] - starts["TURNING"] <= kip_brain.TURN_TIMEOUT + 2 * DT
         hello = [t for t in ticks if t[1] == "HELLO"]
         assert abs(len(hello) * DT - len(HELLO["body_positions"]) / HELLO["rate"]) < 3 * DT
@@ -446,15 +446,25 @@ def looks_in_2_s(people):
 
 
 def test_detector_rests_between_looks():
-    assert 7 <= looks_in_2_s(people=True) <= 11                   # 5 per second
-    assert 3 <= looks_in_2_s(people=False) <= 5                   # 2 per second
+    for people in (True, False):                                  # 2 per second, whether somebody is there or not
+        assert 3 <= looks_in_2_s(people) <= 5
 
 
 def test_one_glimpse_is_not_a_visitor_but_one_missed_look_is_forgiven():
     glimpse = Show(20, visits=lambda t: 10 <= t < 10.02)
     assert "greeting #" not in glimpse.out
-    missed = Show(20, visits=lambda t: any(abs(t - s) < 0.011 for s in (10, 10.4, 10.6, 10.8)))      # 10.2 was missed
+    missed = Show(20, visits=lambda t: any(abs(t - s) < 0.011 for s in (10, 11.05)))                 # 10.5 was missed
     assert missed.out.count("greeting #") == 1
+
+
+def test_greets_each_visitor_once_at_two_looks_a_second():
+    jitter = (0, 0.05, -0.05, 0.03, -0.04, 0.05)
+    for miss in (None, 1, 2, 5):                                  # which look of each visit doesn't see them
+        looks = [start + k * 0.5 + jitter[k % 6] for start in (10, 40) for k in range(24) if k != miss]     # 12 s each
+        show = Show(70, visits=lambda t: any(0 <= t - s < 0.021 for s in looks))
+        assert show.error is None and show.out.count("greeting #") == 2, (miss, show.out)
+        for (when, _), arrives in zip(show.sent, (10, 40)):
+            assert arrives + 0.4 < when < arrives + 4.2, (miss, when)
 
 
 def test_closing_eyes_that_never_opened():
