@@ -3,30 +3,24 @@
 Both know the same SETLIST and the same start time, and each looks at its own clock. So they stay together without
 talking about every move, and errors never add up.
 
-Each song has one part per robot. The parts can be the same or completely different (that's where personality goes:
-other moves, bigger swings, a pause before answering), as long as they last equally long: test_duet.py checks that.
-A part is a list of moves (turn_deg, bow_deg, seconds): where to be at the END of the move, and how long it takes.
-  turn_deg  yaw from the middle of the dance, + = left
-  bow_deg   + = dip, - = rise, from the dance pose
+The songs are in songs.py: one part per robot, the same for both or completely different, but always equally long.
 """
 from choreography import pose_at
 from motors import BOW, TURN
-from routines import BASIC, GROOVE
+from songs import CALL_AND_ANSWER, CURIOUS_AND_CALM, ECHO, STOP_AND_GO
 
 # Spring settings while dancing together: (omega, max speed deg/s, max accel deg/s^2). The same on both robots, so both
-# lag equally. About as soft as kip1's draft groove. Accel must be at least omega * speed / 4, or KIP overshoots.
+# lag equally: their characters are in the moves, not here. About as soft as kip1's draft groove.
+# Accel must be at least omega * speed / 4, or KIP overshoots.
 FEEL = {TURN: (10, 90, 250), BOW: (8, 40, 100)}
 
 
-def scaled(routine, turn_deg, bow_deg, beat_s):
-    """A routine in fractions and beats -> a part in degrees and seconds."""
-    return [(turn * turn_deg, bow * bow_deg, beats * beat_s) for turn, bow, beats in routine]
-
-
-# In order, then from the top again. Both robots still have the same part everywhere: the real duets come later.
+# In order, then from the top again.
 SETLIST = [
-    ("groove", {"kip1": scaled(GROOVE, 35, 12, 0.65), "kip2": scaled(GROOVE, 35, 12, 0.65)}),
-    ("basic", {"kip1": scaled(BASIC, 25, 10, 0.55), "kip2": scaled(BASIC, 25, 10, 0.55)}),
+    ("stop and go", STOP_AND_GO),
+    ("curious and calm", CURIOUS_AND_CALM),
+    ("echo", ECHO),
+    ("call and answer", CALL_AND_ANSWER),
 ]
 
 

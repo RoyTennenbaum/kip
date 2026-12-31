@@ -14,8 +14,13 @@ import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "shared"), str(ROOT / "shared" / "tests")]
+import fake_motors                               # noqa: E402  first: it replaces serial and lgpio
+import duet                                      # noqa: E402
+
 VISITS = ((9, 11), (20, 22))                     # when somebody stands in front of kip2, in seconds from the start
 SECONDS = 31
+KIP1_MIDDLE, KIP2_MIDDLE = -20, 2076            # where each faces in the middle of its dance, in ticks
 
 
 def watch(serial, at, hello_start, sign, greeted, yaw, start):
@@ -36,16 +41,17 @@ def watch(serial, at, hello_start, sign, greeted, yaw, start):
 
 
 def robot(name, start, port, peer_port, clock):
-    """Runs in its own process, like on its own Pi. Its last output line: when it greeted, and its turn goals.
+    """Runs in its own process, like on its own Pi. Its last output line: when it greeted, its turn goals, and
+    when the dance began (kip2 only).
     clock: the clock time at `start`. A laptop's clock can jump (WSL: by a second), so both use a steady one."""
     time.time = lambda: clock + time.monotonic() - start
     sys.path[:0] = [str(ROOT / name), str(ROOT / "shared"), str(ROOT / "shared" / "tests")]
-    import fake_motors                          # first: it replaces serial and lgpio
     from kip_link import Link
-    greeted, yaw = [], []
+    greeted, yaw, links = [], [], []
 
     def link(peer):
-        return Link("127.0.0.1", port=port, peer_port=peer_port)
+        links.append(Link("127.0.0.1", port=port, peer_port=peer_port))
+        return links[-1]
 
     if name == "kip1":
         import dance
@@ -85,7 +91,18 @@ def robot(name, start, port, peer_port, clock):
         sys.argv = ["kip_brain.py", str(SECONDS), "--sleep-at", sleep_at, "--wake-at", wake_at]
         kip_brain.main()
     sys.stdout = sys.__stdout__
-    print(json.dumps([greeted, yaw]))
+    began = links[0].dance_start                 # only kip2 announces it
+    print(json.dumps([greeted, yaw, began and began - clock]))
+
+
+def lag(yaw, middle, robot, began, a, b):
+    """How many seconds a robot's turn goals are behind its own part between a and b, and how far off (degrees)."""
+    part = duet.whole_part(robot)
+    turns = [(t, (turn - middle) * 360 / 4096) for t, turn in yaw if a < t < b]
+    off = {late: max(abs(turn - duet.target_at(part, t - began - late / 100)[1]) for t, turn in turns)
+           for late in range(0, 50, 2)}
+    best = min(off, key=off.get)
+    return best / 100, off[best], max(turn for _, turn in turns) - min(turn for _, turn in turns)
 
 
 def main():
@@ -109,16 +126,17 @@ def main():
             if p.poll() is None:
                 p.kill()
     assert kip1.returncode == kip2.returncode == 0, out1 + out2
-    (greeted1, yaw1), (greeted2, yaw2) = (json.loads(out.splitlines()[-1]) for out in (out1, out2))
+    (greeted1, yaw1, _), (greeted2, yaw2, began) = (json.loads(out.splitlines()[-1]) for out in (out1, out2))
     print("kip2 said hello at", [round(t, 2) for t in greeted2], "s; kip1 bowed at", [round(t, 2) for t in greeted1], "s")
     assert len(greeted1) == len(greeted2) == len(VISITS), out1 + out2
     assert all(abs(a - b) < 0.25 for a, b in zip(greeted1, greeted2)), "both should bow together"
     for a, b in ((6, 9.3), (16.5, 20.3), (27.3, 31)):            # before, between and after the hellos, once both have joined
-        apart = [turn - min(yaw2, key=lambda y: abs(y[0] - t))[1] for t, turn in yaw1 if a < t < b]
-        spread = (max(apart) - min(apart)) * 360 / 4096            # each has its own middle, so only changes count
-        moved = max(turn for t, turn in yaw1 if a < t < b) - min(turn for t, turn in yaw1 if a < t < b)
-        print(f"{a}-{b} s: kip1 turned {moved * 360 / 4096:.0f} deg, the robots differed by at most {spread:.1f} deg")
-        assert spread < 4 < moved * 360 / 4096, "both should make the same moves at the same time"
+        late1, off1, moved1 = lag(yaw1, KIP1_MIDDLE, "kip1", began, a, b)
+        late2, off2, moved2 = lag(yaw2, KIP2_MIDDLE, "kip2", began, a, b)
+        print(f"{a}-{b} s: kip1 / kip2 turned {moved1:.0f} / {moved2:.0f} deg, {late1:.2f} / {late2:.2f} s after the clock, "
+              f"at most {off1:.1f} / {off2:.1f} deg off")
+        assert max(off1, off2) < 7 and max(moved1, moved2) > 10, "each should dance its own part"
+        assert abs(late1 - late2) <= 0.1, "and both by the same clock"
     print("OK")
 
 

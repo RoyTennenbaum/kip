@@ -10,6 +10,7 @@ from fake_motors import run_tests                                 # noqa: E402  
 import duet                                                       # noqa: E402
 from conductor import LEAD_S, SILENT_S, Conductor                 # noqa: E402
 from motors import BOW, TICKS_PER_DEG, TURN                       # noqa: E402
+from songs import ECHO_S, song                                 # noqa: E402
 from spring import Spring                                         # noqa: E402
 
 
@@ -26,6 +27,32 @@ def test_parts_are_safe_and_end_in_the_middle():
             assert all(abs(turn) <= 45 and abs(bow) <= 19 and seconds > 0 for turn, bow, seconds in part), (name, robot)
 
 
+def test_moves_are_slow_enough_to_follow_and_not_to_rock():
+    for robot in ("kip1", "kip2"):
+        part = duet.whole_part(robot)
+        for before, move in zip(part[-1:] + part, part):
+            turn, bow = (abs(move[k] - before[k]) / move[2] for k in (0, 1))
+            assert turn <= 80 and bow <= 20, (robot, before, move, turn, bow)
+
+
+def test_the_characters():
+    """kip2 is quicker than kip1 in the duets, and the shared dances are the same for both."""
+    songs = dict(duet.SETLIST)
+    assert songs["stop and go"]["kip1"] == songs["stop and go"]["kip2"]
+    for t in range(12):
+        early, late = (duet.target_at(songs["echo"][robot], t + wait) for robot, wait in (("kip2", 0), ("kip1", ECHO_S)))
+        assert all(abs(a - b) < 1e-6 for a, b in zip(early[1:], late[1:])), (t, early, late)
+    for name in ("curious and calm", "call and answer"):
+        moving = {robot: [m[2] for before, m in zip(part, part[1:]) if m[:2] != before[:2]]
+                  for robot, part in songs[name].items()}
+        assert sum(moving["kip2"]) / len(moving["kip2"]) < 0.5 * sum(moving["kip1"]) / len(moving["kip1"]), name
+
+
+def test_the_shorter_part_of_a_line_waits():
+    parts = song({"kip2": [(10, 0, 1)]}, {"kip2": [(0, 0, 1)], "kip1": [(5, 5, 3)]})
+    assert parts == {"kip2": [(10, 0, 1), (0, 0, 1), (0, 0, 2)], "kip1": [(0, 0, 1), (5, 5, 3)]}
+
+
 def test_target_glides_from_move_to_move():
     part = [(10, 0, 1), (30, 4, 2), (0, 0, 1)]
     assert duet.target_at(part, -0.1) is None
@@ -39,7 +66,7 @@ def test_the_springs_follow_softly():
         omega, speed, accel = duet.FEEL[sid]
         assert accel >= omega * speed / 4, "it would overshoot"
         spring, reached = Spring(0, omega, speed, accel), []
-        for k in range(50 * 60):
+        for k in range(50 * 130):
             reached.append(spring.step(duet.target_at(part, k / 50)[axis] * TICKS_PER_DEG, 0.02) / TICKS_PER_DEG)
         biggest = max(abs(m[axis - 1]) for m in part)
         assert 0.8 * biggest < max(map(abs, reached)) < biggest + 2, (sid, max(map(abs, reached)))
