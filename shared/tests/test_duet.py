@@ -10,7 +10,7 @@ from fake_motors import run_tests                                 # noqa: E402  
 import duet                                                       # noqa: E402
 from conductor import LEAD_S, SILENT_S, Conductor                 # noqa: E402
 from motors import BOW, TICKS_PER_DEG, TURN                       # noqa: E402
-from placement import TO_PARTNER                                  # noqa: E402
+from placement import AWAY, TO_PARTNER                                  # noqa: E402
 from songs import ECHO_S, song                                 # noqa: E402
 from spring import Spring                                         # noqa: E402
 
@@ -27,8 +27,7 @@ def test_parts_are_safe_and_end_in_the_middle():
     for name, parts in duet.SETLIST:
         for robot, part in parts.items():
             assert part[-1][:2] == (0, 0), f"{name}, {robot}: the next song starts from the middle"
-            reach = 85 if name in TALKS else 45
-            assert all(abs(turn) <= reach and abs(bow) <= 19 and seconds > 0 for turn, bow, seconds in part), (name, robot)
+            assert all(abs(turn) <= 45 and abs(bow) <= 19 and seconds > 0 for turn, bow, seconds in part), (name, robot)
 
 
 def test_conversations_face_each_other_and_take_turns():
@@ -36,8 +35,16 @@ def test_conversations_face_each_other_and_take_turns():
     assert TO_PARTNER["kip2"] == 75 and TO_PARTNER["kip1"] == -75, "kip1 stands on kip2's left"
     for name in TALKS:
         for robot, part in songs[name].items():
-            facing = sum(m[2] for m in part if abs(m[0] - TO_PARTNER[robot]) <= 10) / sum(m[2] for m in part)
+            facing = sum(m[2] for m in part if abs(AWAY[robot] + m[0] - TO_PARTNER[robot]) <= 10) / sum(m[2] for m in part)
             assert facing > 0.5, (name, robot, facing)
+
+
+def test_no_song_goes_to_the_front():
+    for robot in ("kip1", "kip2"):
+        part, side = duet.whole_part(robot), 1 if AWAY[robot] > 0 else -1
+        away = [side * (AWAY[robot] + m[0]) for m in part]
+        assert min(away) >= 20 and max(away) <= 120, (robot, min(away), max(away))
+    assert -91 < AWAY["kip2"] - 49 and AWAY["kip2"] + 49 < 140, "kip2's stored limits, with the swings of its own dance"
 
 
 def test_moves_are_slow_enough_to_follow_and_not_to_rock():

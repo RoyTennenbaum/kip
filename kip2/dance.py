@@ -1,4 +1,4 @@
-"""KIP's dance as plain functions: time -> offsets (motor ticks) from a home pose.
+"""KIP's dance as plain functions: time -> offsets (motor ticks) from the middle of the dance.
 
 80 bpm, everything fades in and out. Motor 1 = turn, motor 2 = bow.
 Turning spins KIP in place, so it gets big swings (up to ~49 deg). The bow joint shifts

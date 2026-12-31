@@ -3,7 +3,7 @@
 Messages are small dicts. kip2 sends:
   {"type": "alive"}            once a second: "I'm still here"
   {"type": "hello", "id": 7}   "greet the visitor!" Sent 3 times with the SAME id, because Wi-Fi can lose messages.
-                               The next visitor gets a different id.
+                               The next visitor gets a different id. It may also have a "yaw", like "look".
   {"type": "dance", "start_at": 1798380000.0}   once a second while they dance together: the clock time it started
   {"type": "look", "yaw": 20.0}  "a visitor, over there!" As kip2 turns to them, just before the hello. Degrees from kip2's
                                home, + = left. Sent 3 times.
@@ -14,7 +14,7 @@ import time
 
 from placement import seen_from_kip1
 
-LOOK_S = 3          # look at the visitor for this long, unless the hello comes first (kip2 needs at most 2.5 s to turn)
+LOOK_S = 3.5        # look at the visitor for this long, unless the hello comes first (kip2 needs at most 3 s to turn)
 SILENT_S = 10       # after this many seconds without any message, kip2 is gone (it sends "alive" once a second)
 
 
@@ -41,6 +41,12 @@ class Follower:
         self.last_heard = now                    # what time is it now?
         if msg["type"] == "hello" and msg["id"] != self.last_hello_id:   # a hello we haven't greeted for?
             self.last_hello_id = msg["id"]              # remember this one
+            yaw = msg.get("yaw")                        # the "look" may have been lost, and a hello is always to the front
+            if is_direction(yaw):
+                self.look = seen_from_kip1(yaw)
+            elif self.look_yaw(now) is None:
+                self.look = seen_from_kip1(0)
+            self.looked_at = now
             return True
         if msg["type"] == "dance" and is_clock_time(msg["start_at"]):
             self.start_at, self.last_dance = msg["start_at"], now

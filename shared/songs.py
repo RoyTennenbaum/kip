@@ -5,13 +5,14 @@ Two personalities:
   kip1  calm: big slow moves, and it answers a little late
 
 A move is (turn_deg, bow_deg, seconds): where to be at the END of the move, and how long it takes.
-  turn_deg  yaw from the middle of the dance, + = left
+  turn_deg  yaw from the middle of the dance, + = left. The middle is not home but turned towards the partner (AWAY):
+            facing the front is only for greeting somebody, so no song may go there
   bow_deg   + = dip, - = rise, from the dance pose
 A song is built from lines, song(line, line, ...). A line says what each robot does at the same time: {"kip1": [moves],
 "kip2": [moves]}. Whoever finishes a line first (or isn't in it) stands still until the other is done. So every line
 starts together, and the two parts always last equally long.
 """
-from placement import TO_PARTNER
+from placement import AWAY, TO_PARTNER
 
 ROBOTS = ("kip1", "kip2")
 STILL = (0, 0)
@@ -90,9 +91,9 @@ CALL_AND_ANSWER = song(
 
 
 # --- conversations: they turn to each other and take turns, without a sound ---
-# In a conversation turn_deg is counted from the partner, not from home: (0, 0, 1) = look straight at the other one.
+# In a conversation turn_deg is counted from the partner, not from the middle of the dance: (0, 0, 1) = look straight at the other one.
 def to_partner(robot, moves):
-    return [(TO_PARTNER[robot] + turn, bow, duration) for turn, bow, duration in moves]
+    return [(TO_PARTNER[robot] - AWAY[robot] + turn, bow, duration) for turn, bow, duration in moves]
 
 
 def says(robot, moves, listener=()):
@@ -106,7 +107,9 @@ _SLOW_YES = [(0, 14, 1.8), (0, 0, 2.0)]                                         
 _SLOW_NO = [(10, 0, 1.2), (-10, 0, 2.2), (10, 0, 2.2), (0, 0, 1.2)]
 _CHATTER = [(-10, 0, 0.15), (-10, 0, 0.2), (8, 0, 0.15), (8, 0, 0.25), (-6, 0, 0.15), (10, 0, 0.15), (10, 0, 0.3), (0, 0, 0.15)]
 _LAUGH = [(-8, 0, 0.15), (8, 0, 0.15)] * 3 + [(0, 0, 0.15), (0, 0, 0.3)]
-_TO_THE_ROOM = both([(0, 0, 2.4), (0, 0, 0.8), (0, 10, 1.2), (0, 10, 0.4), (0, 0, 1.2)])             # to the front, and bow
+_BOW_TO_EACH_OTHER = {robot: to_partner(robot, [(0, 0, 1.0), (0, 10, 1.2), (0, 10, 0.4), (0, 0, 1.2)]) + [(*STILL, 1.2)]
+                      for robot in ROBOTS}
+_FURTHER_AWAY = 1 if AWAY["kip2"] > 0 else -1                                       # kip2: + or - turns its back to the front
 
 # kip2 has a wild idea. kip1 thinks about it, says no, and is talked into it.
 WILD_IDEA = song(
@@ -117,17 +120,18 @@ WILD_IDEA = song(
     says("kip1", [(0, 0, LATE_S), *_SLOW_NO]),                                      # thinks. No.
     says("kip2", [(0, 10, 1.0), (0, 10, 0.6), (0, 0, 0.6), *_CHATTER, *_YES]),      # sinks... tries again
     says("kip1", [(0, 0, LATE_S), *_SLOW_YES], listener=[(0, 0, 4.2), *_LAUGH]),    # oh, all right. Joy!
-    _TO_THE_ROOM,
+    _BOW_TO_EACH_OTHER,
 )
 
-# kip1 has a secret. kip2 is looking everywhere else, then can't keep still, and gives it away to the room.
+# kip1 has a secret. kip2 is looking everywhere else, then can't keep still, and tells it to the wall behind them.
 SECRET = song(
     {"kip1": to_partner("kip1", [(0, 0, 3.6)]), "kip2": _GLANCES},
     {"kip1": to_partner("kip1", _SLOW_YES), "kip2": hold(to_partner("kip2", [(0, 0, 0.7)]), 0.5)},      # "me?"
     says("kip1", [(0, 12, 2.0), (-6, 12, 1.6), (6, 12, 2.0), (0, 12, 1.2)], listener=[(0, 0, 0.4), (0, 12, 0.8)]),  # heads low
     says("kip1", [(0, 12, 1.0), (0, 0, 2.0)], listener=[(0, -12, 1.2), (0, -12, 1.0)]),                    # kip2 shoots up: "no!"
     says("kip2", [(0, 0, 0.7), *_CHATTER, *_LAUGH]),
-    {"kip2": [(0, 0, 0.7), *_CHATTER, (0, 0, 0.4)], "kip1": to_partner("kip1", [(0, 0, LATE_S), *_SLOW_NO[1:]])},   # it tells!
+    {"kip2": [(turn + 35 * _FURTHER_AWAY, bow, duration) for turn, bow, duration in [(0, 0, 0.7), *_CHATTER, (0, 0, 0.4)]],
+     "kip1": to_partner("kip1", [(0, 0, LATE_S), *_SLOW_NO[1:]])},   # it tells!
     {"kip2": to_partner("kip2", [(0, 0, 0.7), (0, 8, 0.5), (0, 0, 0.5)])},                                  # caught: "sorry"
-    _TO_THE_ROOM,
+    _BOW_TO_EACH_OTHER,
 )

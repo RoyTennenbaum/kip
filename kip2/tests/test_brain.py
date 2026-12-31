@@ -73,7 +73,7 @@ class Stage:
         self.motors.torque_on(kip_brain.MOTOR_SPEED, kip_brain.NO_RAMP)
         self.eyes, self.looks = FakeEyes(clock, turn), []
         self.brain = kip_brain.Brain(self.motors, self.eyes, HELLO, types.SimpleNamespace(
-            say_hello=lambda now: None, say_look=lambda now, yaw: self.looks.append(yaw)))
+            say_hello=lambda now, yaw: None, say_look=lambda now, yaw: self.looks.append(yaw)))
 
     def play(self, seconds):
         ticks = []
@@ -184,7 +184,7 @@ class Show:
             def __init__(self, peer):
                 pass
 
-            def say_hello(self, now):
+            def say_hello(self, now, yaw):
                 sent.append((clock.now - clock.start, out.getvalue()))
 
             def say_look(self, now, yaw):
@@ -268,18 +268,33 @@ def test_the_shared_dance_follows_the_clock_even_after_a_hello():
         assert "HELLO" in states(ticks)
         for now, _, turn, _ in stage.play(30)[100:]:              # 2 s to join again
             wanted = [duet.target_at(stage.brain.part, now - stage.brain.start_at - late / 50)[1] for late in range(40)]
-            assert min(wanted) - 2 <= (turn - kip_brain.HOME) * 360 / 4096 <= max(wanted) + 2, now
+            assert min(wanted) - 2 <= (turn - kip_brain.MIDDLE) * 360 / 4096 <= max(wanted) + 2, now
 
 
-def test_faces_home_again_after_a_hello():
-    with FakeClock() as clock:
-        stage = Stage(clock)
-        stage.eyes.person = 2900                                  # 72 deg to the left
-        ticks = stage.play(8)
-        stage.eyes.person = None
-        assert max(t[2] for t in ticks if t[1] == "HELLO") > 2850
-        after = [t[2] for t in stage.play(60)[250:]]              # more than one round of its own dance (48 s)
-        assert abs((max(after) + min(after)) / 2 - kip_brain.HOME) < 5 * 4096 / 360
+def test_faces_the_front_only_to_greet():
+    whole = round(sum(m[2] for m in duet.whole_part("kip2")))
+    for alone in (True, False):
+        with FakeClock() as clock:
+            stage = Stage(clock)
+            stage.brain.start_at = None if alone else clock.now
+            stage.play(4)
+            yaw = [(t[2] - kip_brain.HOME) * 360 / 4096 for t in stage.play(50 if alone else whole)]
+            assert sum(abs(y) < 20 for y in yaw) / len(yaw) < 0.06 and min(yaw) > 5, (alone, min(yaw))
+    songs = [sum(m[2] for m in parts["kip2"]) for _, parts in duet.SETLIST]
+    for k in range(len(songs)):                                   # a visitor on either side, in the middle of each song
+        for person in (kip_brain.HOME - 370, kip_brain.HOME + 370):
+            with FakeClock() as clock:
+                stage = Stage(clock)
+                stage.brain.start_at = clock.now
+                stage.play(sum(songs[:k]) + songs[k] / 2)
+                stage.eyes.person = person
+                ticks = stage.play(8)
+                stage.eyes.person = None
+                hello = [t for t in ticks if t[1] == "HELLO"]
+                assert abs(hello[0][2] - person) < 5 * 4096 / 360, "facing them before the hello, not cut short"
+                assert max(abs(b[2] - a[2]) for a, b in zip(ticks, ticks[1:]) if b[1] != "DANCING") < 95 * 4096 / 360 * DT
+                after = stage.play(12)[200:]
+                assert min(t[2] for t in after) > kip_brain.HOME + 10 * 4096 / 360, k
 
 
 def test_kip1_has_the_same_bow():

@@ -15,8 +15,8 @@ Safety:
 - Every setup write (speed, acceleration, start goal, torque on) is read back and verified;
   if torque-on can't be confirmed, nothing runs (writes get no reply and can be lost).
 - Bow dances around DANCE_POSE, folded down like kip2 (not wherever KIP was left), clamped to the measured safe range.
-- Turn: dances around home, and never turns further from it than the dance needs. If KIP isn't near home at the start,
-  it dances where it is and turns at most LOST_REACH_DEG (multi-turn mode, because home sits on the 0/4095 seam).
+- Turn: dances turned away from home (placement.py) and faces the front only to greet. It never turns further than the dance
+  and the greeting need. If KIP is somewhere else at the start, it dances where it is and turns at most LOST_REACH_DEG (multi-turn mode, because home sits on the 0/4095 seam).
 - An overheating or overload alarm from a motor stops the dance within about 0.3 s.
 - On any exit (end, alarm, Ctrl-C, SIGTERM, error): turn back home, bow back to
   DANCE_POSE, torque off (verified). A second stop signal can't cut that short.
@@ -31,13 +31,15 @@ import duet
 import hello_bow
 from dxl_bus import DxlBus, write_verified
 from motors import BOW, IDS, MULTI_TURN, TICKS_PER_DEG, TURN, Motors, catch_stop_signals, finish_first, stop_alarms
+from placement import AWAY
 from routines import BASIC, GROOVE
 from spring import Spring
 
 # Bow motor (pitch), hand-measured 2026-12-27. Forward = HIGHER numbers here, the opposite of kip2.
 UPRIGHT = 2936                  # pitch 0
 HOME = 4117                     # yaw 0, hand-measured 2026-12-27. After a power cycle the same place can read 21
-NEAR_HOME_DEG = 45              # started within this of home: KIP was only left a bit turned, so go home
+NEAR_DEG = 45                   # started within this of home, of the dance, or between: KIP knows where home is
+FRONT_REACH_DEG = 60            # a visitor is never further from home than this
 LOST_REACH_DEG = 45             # not near home: turn at most this far, because the cable may be wound up
 BOW_SAFE = (1598, 3177)         # soft limits, about 5 deg inside the hard stops (low 1541, forward 3229)
 DANCE_POSE = round(UPRIGHT - 86.4 * TICKS_PER_DEG)     # folded down, where kip2 dances. KIP also rests here: with
@@ -67,10 +69,11 @@ HEALTH_S = 30                   # dancing together: check the temperatures this 
 LISTEN_S = 0.02                 # ask for visitors this often during a move
 
 
-def middle_for(turn):
-    """(the middle to dance around, whether that is home) for a KIP that is switched on at this turn position."""
+def home_for(turn):
+    """Where home is for a KIP that is switched on at this turn position. None = it could be anywhere."""
     home = HOME + 4096 * round((turn - HOME) / 4096)           # home in the turn of the counter KIP is in now
-    return (home, True) if abs(turn - home) <= NEAR_HOME_DEG * TICKS_PER_DEG else (turn, False)
+    low, high = min(0, AWAY["kip1"]) - NEAR_DEG, max(0, AWAY["kip1"]) + NEAR_DEG
+    return home if low <= (turn - home) / TICKS_PER_DEG <= high else None
 
 
 class MotorAlarm(Exception):
@@ -125,7 +128,7 @@ def run(secs=30, style="basic", loops=None, until=lambda: False, visitor=lambda:
     loop. Style "any" picks a random one each loop. `visitor()` is asked all the time: once it's true, KIP drops
     its move, bows hello (unless a motor is hot or has an alarm) and then dances on.
     `partner()`: the clock time at which a dance together with kip2 started, or None = dance alone.
-    `look()`: where a visitor is arriving (degrees from home), or None: dancing together, KIP turns to them. KeyboardInterrupt (Ctrl-C / SIGTERM)
+    `look()`: where a visitor is arriving (degrees from home), or None. KIP turns to them, and greets when visitor() says so. KeyboardInterrupt (Ctrl-C / SIGTERM)
     still ends in the rest pose with torque off, then propagates to the caller.
     Returns why KIP must rest now (too hot, or a motor alarm), "" = it's fine."""
     with DxlBus() as bus:
@@ -137,10 +140,24 @@ def run(secs=30, style="basic", loops=None, until=lambda: False, visitor=lambda:
         if why:
             print(f"{why}: not dancing", flush=True)
             return why
-        middle, at_home = middle_for(start[TURN])
-        if not at_home:
+        home = home_for(start[TURN])
+        lost = home is None
+        if lost:
+            home = middle = start[TURN]
             print(f"not near home (turn {start[TURN]}): dancing here, with small turns", flush=True)
-        motors.set_limits(TURN, middle, middle)                # each loop sets its style's range
+        else:
+            middle = home + round(AWAY["kip1"] * TICKS_PER_DEG)
+
+        def set_reach(swing_deg):
+            """Turn limits: this far to each side of the middle of the dance, and the front, for greeting."""
+            if lost:
+                low = high = middle
+                swing_deg = min(swing_deg, LOST_REACH_DEG)
+            else:
+                low, high = home - FRONT_REACH_DEG * TICKS_PER_DEG, home + FRONT_REACH_DEG * TICKS_PER_DEG
+            swing = swing_deg * TICKS_PER_DEG
+            motors.set_limits(TURN, round(min(low, middle - swing)), round(max(high, middle + swing)))
+        set_reach(0)                                           # each loop sets its style's range
         motors.set_limits(BOW, *BOW_SAFE)
         cur, pace = dict(start), {TURN: START_SPEED}
 
@@ -153,71 +170,63 @@ def run(secs=30, style="basic", loops=None, until=lambda: False, visitor=lambda:
             pace.update(speeds)
             return wait(bus, dur, visitor)
 
-        def hello():
-            """Stop turning, and make kip2's bow from wherever the body is now."""
-            here = motors.positions()
-            left = cur[TURN] - here[TURN]                      # stop as soon as the ramp allows, without swinging back
-            stopping = (pace[TURN] * 0.684) ** 2 / (2 * ACCEL[TURN] * 8.583) * TICKS_PER_DEG
-            cur[TURN] = motors.clamp(TURN, here[TURN] + math.copysign(min(abs(left), stopping), left))
-            motors.write(BOW, "goal_acceleration", 0)
-            omega, speed, accel = HELLO_SPRING
-            spring, began, last = Spring(here[BOW], omega, speed, accel), time.monotonic(), 0.0
-            while (t := time.monotonic() - began) < hello_bow.SECONDS:
-                forward = HELLO_DEPTH * hello_bow.forward_deg(t) * TICKS_PER_DEG
-                cur[BOW] = motors.clamp(BOW, spring.step(HELLO_START + forward, min(t - last, 0.1)))
-                last = t
-                motors.send(cur, {TURN: pace[TURN], BOW: HELLO_SPEED})
-                time.sleep(1 / HELLO_RATE)
-            motors.write(BOW, "goal_acceleration", ACCEL[BOW])
-
-        def together():
-            """Dance with kip2 (duet.py) for as long as it says so: 50 goals a second, straight from the clock.
-            Returns why KIP must rest, "" = it's fine."""
+        def together(greet=False):
+            """Everything that needs both motors led by the clock, 50 goals a second: dancing with kip2 (duet.py) for as long
+            as it says so, and greeting a visitor, also when KIP dances alone. greet: a visitor is here already.
+            Ends back at the middle of the dance. Returns why KIP must rest, "" = it's fine."""
             part, feels = duet.whole_part("kip1"), duet.whole_feel("kip1")
-            swing = max(abs(turn) for turn, _, _ in part) * TICKS_PER_DEG
-            swing = swing if at_home else min(swing, LOST_REACH_DEG * TICKS_PER_DEG)
-            motors.set_limits(TURN, middle - swing, middle + swing)
+            set_reach(max(abs(turn) for turn, _, _ in part))
             here = motors.positions()
             springs = {s: Spring(here[s]) for s in IDS}
-            print("dancing together with kip2", flush=True)
+            left = (cur[TURN] - here[TURN]) / TICKS_PER_DEG    # still turning? then go on from that speed, without a jolt
+            if abs(left) > 2:
+                speed = min(pace[TURN] * 0.684, duet.FEEL[TURN][1], math.sqrt(2 * ACCEL[TURN] * 8.583 * abs(left)))
+                springs[TURN].vel = math.copysign(speed * TICKS_PER_DEG, left)
+            if partner() is not None:
+                print("dancing together with kip2", flush=True)
 
             def feel(sid, omega, speed, accel):
                 spring = springs[sid]
                 spring.omega, spring.max_v, spring.max_a = omega, speed * TICKS_PER_DEG, accel * TICKS_PER_DEG
+
+            def back():
+                """At the middle of the dance, so that a solo dance can go on from here."""
+                return (abs(springs[TURN].pos - middle) < 2 * TICKS_PER_DEG
+                        and abs(springs[BOW].pos - DANCE_POSE) < 2 * TICKS_PER_DEG)
             for s in IDS:
                 feel(s, *duet.FEEL[s])
                 motors.write(s, "goal_acceleration", 0)        # the springs shape the motion, not the motors
             last = next_alarm = time.monotonic()
-            next_health, bow_began, hold = last + HEALTH_S, None, 0
-            why = ""
-            while (start_at := partner()) is not None and time.time() < t_end:
-                now = time.monotonic()
-                if visitor():
+            next_health, bow_began, front, why = last + HEALTH_S, None, home, ""
+            while time.time() < t_end:
+                now, start_at, yaw = time.monotonic(), partner(), look()
+                if visitor() or greet:
+                    greet = False
                     temps, why = motors.health()
                     if why:
                         break
                     print(f"greeting a visitor, temps {temps}", flush=True)
-                    turn = springs[TURN]
-                    bow_began, hold = now, turn.pos + math.copysign(turn.vel ** 2 / (2 * turn.max_a), turn.vel)
-                    if (yaw := look()) is not None:
-                        hold = middle + yaw * TICKS_PER_DEG    # greet towards the visitor
-                    feel(TURN, *duet.FEEL[TURN])               # never slow towards a visitor
-                    feel(BOW, *HELLO_SPRING)
+                    yaw, bow_began = look(), now
+                    front = home + (yaw or 0) * TICKS_PER_DEG  # to the visitor, or at least to the front
                 if bow_began is not None and now - bow_began >= hello_bow.SECONDS:
                     bow_began = None                           # done: the clock says where to join the dance again
 
                 if bow_began is not None:
                     forward = HELLO_DEPTH * hello_bow.forward_deg(now - bow_began)
-                    goal = {TURN: hold, BOW: HELLO_START + forward * TICKS_PER_DEG}
-                elif (yaw := look()) is not None:              # kip2 is turning to a visitor: look there too
-                    goal = {TURN: middle + yaw * TICKS_PER_DEG, BOW: DANCE_POSE}
-                    for s in IDS:
-                        feel(s, *duet.FEEL[s])
-                else:
+                    goal = {TURN: front, BOW: HELLO_START + forward * TICKS_PER_DEG}
+                    how = {TURN: duet.FEEL[TURN], BOW: HELLO_SPRING}              # never slow towards a visitor
+                elif yaw is not None:                          # kip2 is turning to a visitor: look there too
+                    goal, how = {TURN: home + yaw * TICKS_PER_DEG, BOW: DANCE_POSE}, duet.FEEL
+                elif start_at is not None:
                     i, turn_deg, dip_deg = duet.target_at(part, time.time() - start_at) or (0, 0, 0)
-                    for s in IDS:
-                        feel(s, *feels[i][s])
                     goal = {TURN: middle + turn_deg * TICKS_PER_DEG, BOW: DANCE_POSE - dip_deg * TICKS_PER_DEG}
+                    how = feels[i]
+                elif back():
+                    break
+                else:
+                    goal, how = {TURN: middle, BOW: DANCE_POSE}, duet.FEEL
+                for s in IDS:
+                    feel(s, *how[s])
                 dt = min(now - last, 0.1)
                 last = now
                 cur.update({s: motors.clamp(s, springs[s].step(goal[s], dt)) for s in IDS})
@@ -248,7 +257,8 @@ def run(secs=30, style="basic", loops=None, until=lambda: False, visitor=lambda:
             print(f"torque on (verified); style {style}", flush=True)
 
             # glide to the dance pose first (KIP may have been left anywhere)
-            move(0, 0, max(2.0, abs(DANCE_POSE - start[BOW]) / TICKS_PER_DEG / 45))
+            furthest = max(abs(DANCE_POSE - start[BOW]), abs(middle - start[TURN]))
+            move(0, 0, max(2.0, furthest / TICKS_PER_DEG / 45))
 
             t_end = math.inf if loops else time.time() + secs
             loop = 0
@@ -261,17 +271,19 @@ def run(secs=30, style="basic", loops=None, until=lambda: False, visitor=lambda:
                 name = random.choice(list(STYLES)) if style == "any" else style
                 routine, turn_deg, bow_deg, beat = STYLES[name]
                 t_amp, b_amp = int(turn_deg * TICKS_PER_DEG), int(bow_deg * TICKS_PER_DEG)
-                motors.set_limits(TURN, middle - t_amp, middle + t_amp)
+                set_reach(turn_deg)
+                greet = [False]
+
+                def someone():
+                    """A visitor to greet now, or one that kip2 is just turning to."""
+                    greet[0] = visitor()
+                    return greet[0] or look() is not None
                 for tf, bf, beats in routine:
                     if time.time() >= t_end or partner() is not None:
                         break
-                    if move(int(tf * t_amp), int(bf * b_amp), beats * beat, visitor):
-                        temps, why = motors.health()
-                        if why:
-                            print(f"visitor, but {why}: not bowing", flush=True)
+                    if move(int(tf * t_amp), int(bf * b_amp), beats * beat, someone):
+                        if together(greet[0]):                 # why KIP must rest: found again just below
                             break
-                        print(f"greeting a visitor, temps {temps}", flush=True)
-                        hello()
                 loop += 1
                 temps, why = motors.health()
                 print(f"loop {loop} ({name}) done, temps {temps}", flush=True)
@@ -286,8 +298,8 @@ def run(secs=30, style="basic", loops=None, until=lambda: False, visitor=lambda:
                 try:
                     if torque_is_on:
                         up = speed_for(BOW, DANCE_POSE - cur[BOW], 3)    # stopped in a bow? get back in time
-                        back = speed_for(TURN, middle - cur[TURN], 3)
-                        motors.send({TURN: middle, BOW: DANCE_POSE}, {TURN: max(40, back), BOW: max(30, up)})
+                        back = speed_for(TURN, home - cur[TURN], 3)      # home, so the next start knows where it is
+                        motors.send({TURN: home, BOW: DANCE_POSE}, {TURN: max(40, back), BOW: max(30, up)})
                         time.sleep(4)
                 finally:
                     where = "at rest pose" if torque_is_on else "not moved"

@@ -9,11 +9,12 @@ Structure (lessons 15-16):
   SPRINGS + 50 Hz loop decide HOW to get there smoothly, so every state change is a glide
 
 States                 turn motor aims at          bow motor aims at        leave when
-  DANCING              dance around home           dance around upright     person steady 0.5 s AND greeting armed
+  DANCING              dance, turned from home     dance around upright     person steady 0.5 s AND greeting armed
   TURNING              the person                  upright                  facing them (3 deg), or 2.5 s
   HELLO                person (LIVE) + recorded    recorded bow             gesture finished -> DANCING, disarm
                        turn offsets
 While kip1 is there, DANCING is the shared dance (duet.py, conductor.py), otherwise kip2's own (dance.py).
+It dances turned towards kip1 (placement.py): facing the front is only for greeting somebody (the user, 2026-12-31).
 Greeting re-arms only after the view has been empty for EMPTY_GAP seconds (the learner's choice).
 
 Around that, class Kip runs the day: waking up, cooling down, sleeping, stopping. However it ends (time up, a stop
@@ -31,6 +32,7 @@ from conductor import Conductor
 from dxl_bus import DxlBus
 from kip_link import Link
 from motors import BOW, COOL_C, TICKS_PER_DEG, TURN, Motors, catch_stop_signals, finish_first
+from placement import AWAY
 from schedule import SLEEP_AT, WAKE_AT, asleep_now
 from spring import Spring
 from stamped import stamp_output
@@ -40,9 +42,10 @@ RATE = 50
 NOTICE_AFTER = 0.5        # seconds a person must be seen before KIP reacts (learner's choice)
 DROPOUT = 0.45            # a gap in detections shorter than this still counts as "seen" (one missed look: 5 per second)
 EMPTY_GAP = 2.0           # seconds of empty view before KIP will greet again (learner's choice)
-HOME = 2076               # turn motor when KIP faces home (yaw 0), hand-measured 2026-12-27: the middle of every dance
+HOME = 2076               # turn motor when KIP faces home (yaw 0), hand-measured 2026-12-27
+MIDDLE = HOME + round(AWAY["kip2"] * TICKS_PER_DEG)     # the middle of every dance: away from the front
 FACING_DEG = 3.0          # "facing them" when within this many degrees
-TURN_TIMEOUT = 2.5        # don't turn for longer than this before greeting
+TURN_TIMEOUT = 3.0        # don't turn for longer than this before greeting
 TEMP_EVERY = 46           # seconds between temperature checks: made between two dance moves, where a stall hardly shows
 TEMP_GAP_WAIT = 10        # after waiting this long for such a gap, any moment of dancing will do
 TEMP_LATEST = 75          # ...and never later than this, whatever KIP is doing
@@ -83,11 +86,12 @@ class Brain:
     def enter(self, state):
         self.state, self.t0 = state, time.time()
         self.move, self.between_moves = None, False                 # between_moves: True on the tick a new move starts
+        self.joining = state == "DANCING"                           # still gliding back into the dance
         self.feel(state)
         if state == "TURNING":                                       # kip1 looks at the visitor too
             self.link.say_look(time.monotonic(), (self.eyes.target - HOME) / TICKS_PER_DEG)
         if state == "HELLO":                                         # kip1 reacts at once, so both bow together
-            self.link.say_hello(time.monotonic())
+            self.link.say_hello(time.monotonic(), (self.eyes.target - HOME) / TICKS_PER_DEG)
         if state == "HELLO":
             self.aim = self.springs[TURN].pos                        # greet toward where it's facing
             self.greetings = getattr(self, "greetings", 0) + 1
@@ -107,7 +111,9 @@ class Brain:
     def dance_move(self, now, t):
         """(which move, {motor: offset}): with kip1 straight from the clock, alone from when this dance began."""
         target = None if self.start_at is None else duet.target_at(self.part, now - self.start_at)
-        self.set_springs(FEEL["DANCING"] if target is None else self.feels[target[0]])
+        if target is not None and self.joining:                      # a long way back from a visitor: glide, don't snap
+            self.joining = abs(MIDDLE + target[1] * TICKS_PER_DEG - self.springs[TURN].pos) > 5 * TICKS_PER_DEG
+        self.set_springs(FEEL["DANCING"] if target is None else duet.FEEL if self.joining else self.feels[target[0]])
         if target is None:
             return dance.offsets(t)
         move, turn_deg, dip_deg = target
@@ -137,7 +143,7 @@ class Brain:
             move, off = self.dance_move(now, t)
             self.between_moves = self.move is not None and move != self.move
             self.move = move
-            return {TURN: HOME + off[TURN], BOW: self.upright + off[BOW]}
+            return {TURN: MIDDLE + off[TURN], BOW: self.upright + off[BOW]}
 
         if self.state == "TURNING":
             goal = self.eyes.target

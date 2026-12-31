@@ -79,6 +79,10 @@ def test_look():
     assert f.on_message({"type": "look", "yaw": 0}, 100) is False, "looking is not greeting"
     assert -30 < f.look_yaw(101) < -10, "kip1 stands on kip2's left, so it sees somebody in front of kip2 on its right"
     assert f.look_yaw(100 + follower.LOOK_S) is None
+    f.on_message({"type": "hello", "id": 1, "yaw": 30}, 200)
+    assert f.look_yaw(201) > 0, "every 'look' was lost, but the hello says where too"
+    f.on_message({"type": "hello", "id": 2}, 300)
+    assert -30 < f.look_yaw(301) < -10, "no direction at all: to the front"
     for value in ("left", None, True, float("nan"), float("inf"), 500):
         f = Follower()
         f.on_message({"type": "look", "yaw": value}, 100)

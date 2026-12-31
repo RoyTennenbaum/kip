@@ -39,7 +39,7 @@ def test_hello_three_copies_one_greeting():
     f, greetings, hellos = Follower(), 0, []
     for visitor in range(2):
         start = 100 + visitor * 5
-        kip2.say_hello(start)
+        kip2.say_hello(start, 5)
         for k in range(20):
             kip2.tick(start + k / 20)
         for m in arrived(kip1):
@@ -52,7 +52,7 @@ def test_hello_three_copies_one_greeting():
 def test_look_and_hello_dont_push_each_other_out():
     kip2, kip1 = pair()
     kip2.say_look(100, 12.34)
-    kip2.say_hello(100.05)
+    kip2.say_hello(100.05, 12)
     for k in range(20):
         kip2.tick(100 + k / 20)
     got = [m for m in arrived(kip1) if m["type"] != "alive"]
@@ -79,7 +79,7 @@ def test_a_flood_doesnt_trap_receive():
 def test_unknown_robot_doesnt_wait_or_crash():
     start = time.monotonic()
     link = Link("no-such-robot.invalid", port=0)
-    link.say_hello(100)
+    link.say_hello(100, 0)
     link.tick(100)
     assert link.receive() == []
     assert time.monotonic() - start < 0.5

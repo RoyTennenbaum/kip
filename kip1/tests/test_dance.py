@@ -22,9 +22,10 @@ import duet                                                       # noqa: E402
 import hello_bow                                                  # noqa: E402
 import kip_idle                                                   # noqa: E402
 from motors import BOW, TURN, catch_stop_signals                  # noqa: E402
-from placement import seen_from_kip1                              # noqa: E402
+from placement import AWAY, seen_from_kip1                            # noqa: E402
 
-MIDDLE = 21                        # home as the pretend motor counts: it starts at -20
+HOME = 21                          # as the pretend motor counts: it starts at -20
+MIDDLE = HOME + round(AWAY["kip1"] * 4096 / 360)
 VOLTAGE, OVERHEATING, OVERLOAD = 0x01, 0x04, 0x20
 
 
@@ -83,7 +84,8 @@ def test_normal_run():
         assert len(show.goals) == len(routine) + 2                # rise + moves + rest
         for (a, *_), (b, *_), (_, _, beats) in zip(show.goals[1:], show.goals[2:], routine):
             assert abs(b - a - beats * beat - dance.SEND_GAP_S) < 1e-3
-        assert all(abs(g[1] - MIDDLE) <= turn_deg * 4096 / 360 and 1598 <= g[2] <= 3177 for g in show.goals)
+        assert all(abs(g[1] - MIDDLE) <= turn_deg * 4096 / 360 and 1598 <= g[2] <= 3177 for g in show.goals[:-1])
+        assert show.goals[-1][1] == HOME                          # rests facing home, so the next start knows where it is
         assert goals_while_relaxed() == 0
 
 
@@ -205,7 +207,7 @@ def test_idle_dances_without_breaks_and_stops_cleanly():
     assert show.error is None and "stopped" in show.out and times[-1] >= 3600
     assert max(b - a for a, b in zip(times, times[1:])) < 3        # the longest gap is one move
     assert show.out.count("torque on (verified)") == 1 and "(basic)" in show.out and "(groove)" in show.out
-    assert all(abs(g[1] - MIDDLE) <= 45 * 4096 / 360 and 1598 <= g[2] <= 3177 for g in show.goals)
+    assert all(abs(g[1] - MIDDLE) <= 45 * 4096 / 360 and 1598 <= g[2] <= 3177 for g in show.goals[:-1])
     assert show.m[TURN].mem[24] == show.m[BOW].mem[24] == 0 and goals_while_relaxed() == 0
 
 
@@ -257,6 +259,13 @@ def bows(show):
     return [b[0] for a, b in zip(show.goals, show.goals[1:]) if forward(a) < 30 <= forward(b)]
 
 
+def faces_the_front(show, hello_at, bow_ends, yaw=0):
+    """Towards the visitor before the bow is deep, and until it ends, though it began far away."""
+    there = HOME + seen_from_kip1(yaw) * 4096 / 360
+    late = [g[0] - hello_at for g in show.goals if hello_at + 1.7 < g[0] < bow_ends - 0.15 and abs(g[1] - there) > 5 * 4096 / 360]
+    assert not late, (hello_at, late[-1])
+
+
 def test_bows_at_once_like_kip2_then_dances_on():
     alive = [(t, {"type": "alive"}) for t in range(200)]
     mail = sorted(alive + hello(40) + hello(90, id=2), key=lambda m: m[0])
@@ -264,7 +273,8 @@ def test_bows_at_once_like_kip2_then_dances_on():
     assert show.error is None and len(bows(show)) == 2, bows(show)
     for sent in (40, 90):
         during = [g for g in show.goals if sent + 0.15 < g[0] < sent + 4]
-        assert len(during) > 180 and len({g[1] for g in during}) == 1             # 50 goals a second, no turning
+        assert len(during) > 180                                               # 50 goals a second
+        faces_the_front(show, sent, sent + 4)
         assert 114 < max(map(forward, during)) <= 116.1
         for g in [g for g in during if g[0] > sent + 0.6]:                       # the recorded curve, slightly behind
             near = [hello_bow.forward_deg(g[0] - sent - late / 100) for late in range(0, 30)]
@@ -348,7 +358,7 @@ def test_alarm_heat_and_stop_while_together():
 def test_looks_at_a_visitor_with_kip2_and_greets_towards_them():
     look = [(60 + k / 10, {"type": "look", "yaw": -15.0}) for k in range(3)]
     show = dance_with_kip2({100: stop}, 22, 20, 100, extra=look + hello(61.5))
-    there = MIDDLE + seen_from_kip1(-15) * 4096 / 360
+    there = HOME + seen_from_kip1(-15) * 4096 / 360
     assert show.error is None and len(bows(show)) == 1
     assert all(abs(g[1] - there) < 12 for g in show.goals if 63 < g[0] < 65.4), "the whole bow towards the visitor"
     follows_the_clock(show, 22, 68, 100)
@@ -357,10 +367,40 @@ def test_looks_at_a_visitor_with_kip2_and_greets_towards_them():
     follows_the_clock(show, 22, 66, 100)
 
 
-def test_goes_home_only_from_nearby():
-    assert dance.middle_for(4006) == (4117, True) and dance.middle_for(21) == (21, True)
-    assert dance.middle_for(4117 + 1500) == (5617, False)
-    show = dance_with_kip2({130: stop}, 22, 20, 130, turn=1500)               # lost: never far from where it was
+def test_every_hello_is_to_the_front_and_then_away_again():
+    songs = [sum(m[2] for m in parts["kip1"]) for _, parts in duet.SETLIST]
+    for k in range(len(songs)):                                               # a visitor in the middle of each song
+        at = round(22 + sum(songs[:k]) + songs[k] / 2)
+        look = [(at + c / 10, {"type": "look", "yaw": 30.0}) for c in range(3)]
+        for extra, yaw in ((look + hello(at + 2), 30), (hello(at + 2), 0)):    # and once with every "look" lost
+            show = dance_with_kip2({at + 20: stop}, 22, 20, at + 20, extra=extra)
+            assert show.error is None and len(bows(show)) == 1, (k, yaw)
+            faces_the_front(show, at + 2, at + 6, yaw)
+            if yaw:                                                           # told in time: there before the bow begins
+                assert abs(next(g[1] for g in show.goals if g[0] > at + 2) - HOME - seen_from_kip1(30) * 4096 / 360) < 60
+            after = [(g[1] - HOME) * 360 / 4096 for g in show.goals if at + 9 < g[0] < at + 19]
+            assert max(after) < -15, (k, yaw, max(after))
+            steps = [abs(b[1] - a[1]) for a, b in zip(show.goals, show.goals[1:]) if at < a[0] < at + 9 and b[0] - a[0] < 0.03]
+            assert max(steps) < 95 * 4096 / 360 * 0.026, "never faster than before"
+
+
+def test_alone_it_also_greets_to_the_front_and_glides_back():
+    look = [(40 + c / 10, {"type": "look", "yaw": 30.0}) for c in range(3)]
+    show = idle({80: stop}, mail=look + hello(42))
+    assert show.error is None and len(bows(show)) == 1 and show.out.count("greeting a visitor") == 1
+    faces_the_front(show, 42, 46, 30)
+    back = next(g[0] for g in show.goals if g[0] > 46 and abs(g[1] - MIDDLE) < 30)
+    assert 46.5 < back < 49 and "dancing together" not in show.out
+    assert max((g[1] - HOME) * 360 / 4096 for g in show.goals if 49 < g[0] < 80) < -20
+    show = idle({80: stop}, mail=look)                                        # the hello never comes: dance on
+    assert show.error is None and bows(show) == [] and show.goals[-2][0] > 75
+
+
+def test_knows_home_only_from_nearby():
+    assert dance.home_for(4006) == 4117 and dance.home_for(21) == 21
+    assert dance.home_for(4117 - 1100) == 4117, "the power went off during a dance"
+    assert dance.home_for(4117 + 1500) is None and dance.home_for(4117 - 1500) is None
+    show = dance_with_kip2({130: stop}, 22, 20, 130, turn=1500, extra=hello(60))       # lost: never far from where it was
     assert "not near home" in show.out and all(abs(g[1] - 1500) <= 45 * 4096 / 360 + 1 for g in show.goals)
 
 

@@ -17,12 +17,12 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "shared"), str(ROOT / "shared" / "tests")]
 import fake_motors                               # noqa: E402  first: it replaces serial and lgpio
 import duet                                      # noqa: E402
-from placement import seen_from_kip1             # noqa: E402
+from placement import AWAY, seen_from_kip1             # noqa: E402
 
 VISITS = ((9, 11), (20, 22))                     # when somebody stands in front of kip2, in seconds from the start
-SECONDS = 31
+SECONDS = 32
 VISITOR = 1900                                   # where they stand, as a kip2 turn position: 15 deg to the right
-KIP1_MIDDLE, KIP2_MIDDLE = 21, 2076             # where each faces in the middle of its dance, in ticks
+KIP1_HOME, KIP2_HOME = 21, 2076                  # in ticks
 
 
 def watch(serial, at, hello_start, sign, greeted, yaw, start):
@@ -132,13 +132,13 @@ def main():
     print("kip2 said hello at", [round(t, 2) for t in greeted2], "s; kip1 bowed at", [round(t, 2) for t in greeted1], "s")
     assert len(greeted1) == len(greeted2) == len(VISITS), out1 + out2
     assert all(abs(a - b) < 0.25 for a, b in zip(greeted1, greeted2)), "both should bow together"
-    there = seen_from_kip1((VISITOR - KIP2_MIDDLE) * 360 / 4096)
+    there = seen_from_kip1((VISITOR - KIP2_HOME) * 360 / 4096)
     for when in greeted1:
-        looks = [(turn - KIP1_MIDDLE) * 360 / 4096 for t, turn in yaw1 if when < t < when + 2]
+        looks = [(turn - KIP1_HOME) * 360 / 4096 for t, turn in yaw1 if when < t < when + 2]
         assert max(abs(look - there) for look in looks) < 3, "kip1 should bow towards the visitor"
-    for a, b in ((6, 9.3), (16.5, 20.3), (27.3, 31)):            # before, between and after the hellos, once both have joined
-        late1, off1, moved1 = lag(yaw1, KIP1_MIDDLE, "kip1", began, a, b)
-        late2, off2, moved2 = lag(yaw2, KIP2_MIDDLE, "kip2", began, a, b)
+    for a, b in ((6, 9.3), (18, 20.3), (29, 32)):            # before, between and after the hellos, once both have joined
+        late1, off1, moved1 = lag(yaw1, KIP1_HOME + AWAY["kip1"] * 4096 / 360, "kip1", began, a, b)
+        late2, off2, moved2 = lag(yaw2, KIP2_HOME + AWAY["kip2"] * 4096 / 360, "kip2", began, a, b)
         print(f"{a}-{b} s: kip1 / kip2 turned {moved1:.0f} / {moved2:.0f} deg, {late1:.2f} / {late2:.2f} s after the clock, "
               f"at most {off1:.1f} / {off2:.1f} deg off")
         assert max(off1, off2) < 7 and max(moved1, moved2) > 10, "each should dance its own part"

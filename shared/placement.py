@@ -10,7 +10,12 @@ SPACING_M = 0.5             # between the two robots (estimated, not measured)
 VISITOR_M = 1.5             # how far away a visitor usually stands (estimated)
 FACING_DEG = 75             # turned this far, they look at each other and still a little to the front
 
+AWAY_DEG = 60               # the middle of every dance, turned from home towards the partner. The front is kept for hellos
+                            # (the user, 2026-12-31). Swings are up to 49 deg, so they stay clear of the front, and end
+                            # at most 109 deg from home: inside kip2's limit on its left (+140), but NOT on its right (-91)
+
 TO_PARTNER = {"kip2": KIP1_SIDE * FACING_DEG, "kip1": -KIP1_SIDE * FACING_DEG}
+AWAY = {"kip2": KIP1_SIDE * AWAY_DEG, "kip1": -KIP1_SIDE * AWAY_DEG}
 
 
 def seen_from_kip1(yaw):

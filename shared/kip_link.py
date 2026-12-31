@@ -60,9 +60,9 @@ class Link:
         except OSError:
             pass                        # no Wi-Fi right now: same as a lost packet
 
-    def say_hello(self, now):
-        """Tell the other robot to greet. The copies go out from tick()."""
-        msg = {"type": "hello", "id": time.time_ns()}       # different every time, even after a restart
+    def say_hello(self, now, yaw):
+        """Tell the other robot to greet. yaw: as in say_look(), in case all of those got lost. The copies go out from tick()."""
+        msg = {"type": "hello", "id": time.time_ns(), "yaw": round(yaw, 1)}       # different every time, even after a restart
         self._repeat(msg, now)
 
     def say_look(self, now, yaw):
