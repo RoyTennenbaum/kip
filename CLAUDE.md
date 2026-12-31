@@ -74,7 +74,7 @@ Speak in degrees from upright/home with these signs. Pitch degrees are **motor 2
 - `kip_link.py`: `Link`, UDP/JSON messages between the robots (port 5005): "alive" every second, each hello sent 3 times with one id. Nothing in it waits, so it is safe in a motor loop. kip1's rules for the messages are the user's code, `kip1/follower.py`. kip2 sends a hello the moment its own HELLO starts, and kip1 drops its move and bows at once (the user's decision 2026-12-27 after watching both: they should greet together; it replaces "finish the current move first"). Laptop tests: `shared/tests/test_kip_link.py`, `kip1/tests/test_follower.py`, and `shared/tests/test_two_robots.py` (both real programs at once, real time, ~25 s).
 - Only `dxl_bus.py` may import hardware libraries (serial, GPIO), and `fake_motors.py` stands in for those. Everything must test on the laptop.
 
-## Two-robot plan (in progress)
+## Two-robot plan (all steps built)
 
 Ideas chosen: 1 synced dance, 4 kip2's hello triggers kip1's bow, 5 "conversation" (face each other, take turns, both look at a visitor). kip2 = conductor, kip1 = follower that falls back to its solo loop if kip2 goes silent. Messages = small JSON over UDP (`shared/kip_link.py`), carrying intent only, never motor numbers. Each robot moves only its own motors, inside its own safety pattern.
 - Timing: dances start at an agreed clock time (`start_at`), and both robots compute every move from that time with `choreography.pose_at`, so errors don't add up. Wi-Fi delay was 14–174 ms.
@@ -82,7 +82,7 @@ Ideas chosen: 1 synced dance, 4 kip2's hello triggers kip1's bow, 5 "conversatio
 - **The user's decision: hello takes precedence over everything**, including a duet, so kip1's dance is interruptible at any moment.
 - Working mode (the user, 2026-12-27; replaces "the user writes the core logic"): **Claude writes all the code**, no TODOs or exercises. Then explain it thoroughly: point to the important sections, the big picture, and a bit about the syntax. `pose_at` and `kip1/follower.py` were written by the user.
 
-Milestones: 0 back up kip2 (done) + check clocks/latency → 1 `kip_link` heartbeats → 2 `pose_at` (user, laptop) → 3 shared hello (done 2026-12-27: 4 visits, both robots greeted in the same second each time) → 4 synced dance (done 2026-12-27: both dance the same setlist together, tried on the robots) → 4b remastered dances: **the user wants each robot to have its own part with its own "personality", in sync, plus one or two shared dances that are the same for both, with planned delays or stalls** (written and tested on the laptop 2026-12-31) → 5 conversation.
+Milestones: 0 back up kip2 (done) + check clocks/latency → 1 `kip_link` heartbeats → 2 `pose_at` (user, laptop) → 3 shared hello (done 2026-12-27: 4 visits, both robots greeted in the same second each time) → 4 synced dance (done 2026-12-27: both dance the same setlist together, tried on the robots) → 4b remastered dances: **the user wants each robot to have its own part with its own "personality", in sync, plus one or two shared dances that are the same for both, with planned delays or stalls** (done 2026-12-31) → 5 conversation (done 2026-12-31: `WILD_IDEA`, `SECRET`, and both look at a visitor). 4b and 5 are installed on both robots and pass the laptop tests; how they look on the robots is still for the user to judge.
 
 ## Conventions
 
