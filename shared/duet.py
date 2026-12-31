@@ -7,7 +7,7 @@ The songs are in songs.py: one part per robot, the same for both or completely d
 """
 from choreography import pose_at
 from motors import BOW, TURN
-from songs import CALL_AND_ANSWER, CURIOUS_AND_CALM, ECHO, STOP_AND_GO
+from songs import CALL_AND_ANSWER, CURIOUS_AND_CALM, ECHO, SECRET, STOP_AND_GO, WILD_IDEA
 
 # Spring settings while dancing together: (omega, max speed deg/s, max accel deg/s^2). The same on both robots, so both
 # lag equally: their characters are in the moves, not here. About as soft as kip1's draft groove.
@@ -19,8 +19,10 @@ FEEL = {TURN: (10, 90, 250), BOW: (8, 40, 100)}
 SETLIST = [
     ("stop and go", STOP_AND_GO),
     ("curious and calm", CURIOUS_AND_CALM),
+    ("wild idea", WILD_IDEA),            # a conversation
     ("echo", ECHO),
     ("call and answer", CALL_AND_ANSWER),
+    ("secret", SECRET),                  # a conversation
 ]
 
 

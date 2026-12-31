@@ -2,7 +2,8 @@
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "kip1"), str(ROOT / "shared")]
 
 import follower
 from follower import Follower
@@ -70,6 +71,18 @@ def test_strange_start_times_are_ignored():
         f = Follower()
         f.on_message({"type": "dance", "start_at": value}, 100)
         assert f.dance_start(100) is None, value
+
+
+def test_look():
+    f = Follower()
+    assert f.look_yaw(100) is None
+    assert f.on_message({"type": "look", "yaw": 0}, 100) is False, "looking is not greeting"
+    assert -30 < f.look_yaw(101) < -10, "kip1 stands on kip2's left, so it sees somebody in front of kip2 on its right"
+    assert f.look_yaw(100 + follower.LOOK_S) is None
+    for value in ("left", None, True, float("nan"), float("inf"), 500):
+        f = Follower()
+        f.on_message({"type": "look", "yaw": value}, 100)
+        assert f.look_yaw(100) is None, value
 
 
 failed = 0

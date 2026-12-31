@@ -83,6 +83,8 @@ class Brain:
         self.state, self.t0 = state, time.time()
         self.move, self.between_moves = None, False                 # between_moves: True on the tick a new move starts
         self.feel(state)
+        if state == "TURNING":                                       # kip1 looks at the visitor too
+            self.link.say_look(time.monotonic(), (self.eyes.target - HOME) / TICKS_PER_DEG)
         if state == "HELLO":                                         # kip1 reacts at once, so both bow together
             self.link.say_hello(time.monotonic())
         if state == "HELLO":

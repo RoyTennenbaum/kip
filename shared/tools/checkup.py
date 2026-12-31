@@ -30,6 +30,7 @@ PROBLEMS = (                                                # what to look for i
     ("too hot", re.compile(r"\bhot \{|too hot|getting hot|motors (too )?warm|resting to cool down: ")),
     ("motor not answering", re.compile(r"motor read failed|check failed|can't read the temperature")),
     ("motor may still be on", re.compile(r"torque-off not confirmed|by hand")),
+    ("not facing home", re.compile(r"not near home")),
     ("messy shutdown", re.compile(r"warning while ")),
 )
 STAMP = re.compile(r"^(?:(\d{4}-\d\d-\d\d) )?(\d\d:\d\d:\d\d)\s\s?")

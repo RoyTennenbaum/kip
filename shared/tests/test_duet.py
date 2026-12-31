@@ -10,8 +10,11 @@ from fake_motors import run_tests                                 # noqa: E402  
 import duet                                                       # noqa: E402
 from conductor import LEAD_S, SILENT_S, Conductor                 # noqa: E402
 from motors import BOW, TICKS_PER_DEG, TURN                       # noqa: E402
+from placement import TO_PARTNER                                  # noqa: E402
 from songs import ECHO_S, song                                 # noqa: E402
 from spring import Spring                                         # noqa: E402
+
+TALKS = ("wild idea", "secret")
 
 
 def test_both_parts_of_a_song_last_equally_long():
@@ -24,7 +27,17 @@ def test_parts_are_safe_and_end_in_the_middle():
     for name, parts in duet.SETLIST:
         for robot, part in parts.items():
             assert part[-1][:2] == (0, 0), f"{name}, {robot}: the next song starts from the middle"
-            assert all(abs(turn) <= 45 and abs(bow) <= 19 and seconds > 0 for turn, bow, seconds in part), (name, robot)
+            reach = 85 if name in TALKS else 45
+            assert all(abs(turn) <= reach and abs(bow) <= 19 and seconds > 0 for turn, bow, seconds in part), (name, robot)
+
+
+def test_conversations_face_each_other_and_take_turns():
+    songs = dict(duet.SETLIST)
+    assert TO_PARTNER["kip2"] == 75 and TO_PARTNER["kip1"] == -75, "kip1 stands on kip2's left"
+    for name in TALKS:
+        for robot, part in songs[name].items():
+            facing = sum(m[2] for m in part if abs(m[0] - TO_PARTNER[robot]) <= 10) / sum(m[2] for m in part)
+            assert facing > 0.5, (name, robot, facing)
 
 
 def test_moves_are_slow_enough_to_follow_and_not_to_rock():
@@ -66,7 +79,7 @@ def test_the_springs_follow_softly():
         omega, speed, accel = duet.FEEL[sid]
         assert accel >= omega * speed / 4, "it would overshoot"
         spring, reached = Spring(0, omega, speed, accel), []
-        for k in range(50 * 130):
+        for k in range(50 * 150):
             reached.append(spring.step(duet.target_at(part, k / 50)[axis] * TICKS_PER_DEG, 0.02) / TICKS_PER_DEG)
         biggest = max(abs(m[axis - 1]) for m in part)
         assert 0.8 * biggest < max(map(abs, reached)) < biggest + 2, (sid, max(map(abs, reached)))

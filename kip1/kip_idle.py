@@ -75,7 +75,8 @@ def main():
                 pass                      # hellos from while KIP was resting are too old to answer
             log(f"dancing, temps {t}")
             why = dance.run(math.inf, "any", until=asleep_now, visitor=visitor,
-                            partner=lambda: follower.dance_start(time.monotonic()))
+                            partner=lambda: follower.dance_start(time.monotonic()),
+                            look=lambda: follower.look_yaw(time.monotonic()))
             if why:
                 log(f"{why}: resting until under {COOL_C} C with no alarm")
             resting = bool(why)           # after a hot dance it must really cool down, not just dip under HOT_C

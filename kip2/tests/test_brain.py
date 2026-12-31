@@ -71,8 +71,9 @@ class Stage:
         self.clock, self.m = clock, kip2_motors(turn, bow)
         self.motors = Motors(DxlBus())
         self.motors.torque_on(kip_brain.MOTOR_SPEED, kip_brain.NO_RAMP)
-        self.eyes = FakeEyes(clock, turn)
-        self.brain = kip_brain.Brain(self.motors, self.eyes, HELLO, types.SimpleNamespace(say_hello=lambda now: None))
+        self.eyes, self.looks = FakeEyes(clock, turn), []
+        self.brain = kip_brain.Brain(self.motors, self.eyes, HELLO, types.SimpleNamespace(
+            say_hello=lambda now: None, say_look=lambda now, yaw: self.looks.append(yaw)))
 
     def play(self, seconds):
         ticks = []
@@ -96,6 +97,7 @@ def test_dance_turn_hello_dance():
         stage.eyes.person, seen_at = 2600, clock.now
         ticks = stage.play(12)
         assert states(ticks) == ["DANCING", "TURNING", "HELLO", "DANCING"], states(ticks)
+        assert len(stage.looks) == 1 and abs(stage.looks[0] - (2600 - kip_brain.HOME) * 360 / 4096) < 1e-6      # for kip1
         starts = {s: next(t for t, state, *_ in ticks if state == s) for s in ("TURNING", "HELLO")}
         assert 0.5 <= starts["TURNING"] - seen_at <= 0.56
         assert 0.3 < starts["HELLO"] - starts["TURNING"] <= kip_brain.TURN_TIMEOUT + 2 * DT
@@ -184,6 +186,9 @@ class Show:
 
             def say_hello(self, now):
                 sent.append((clock.now - clock.start, out.getvalue()))
+
+            def say_look(self, now, yaw):
+                pass
 
             def tick(self, now):
                 show.ticks += 1

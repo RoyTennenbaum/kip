@@ -49,6 +49,16 @@ def test_hello_three_copies_one_greeting():
     assert greetings == 2, greetings
 
 
+def test_look_and_hello_dont_push_each_other_out():
+    kip2, kip1 = pair()
+    kip2.say_look(100, 12.34)
+    kip2.say_hello(100.05)
+    for k in range(20):
+        kip2.tick(100 + k / 20)
+    got = [m for m in arrived(kip1) if m["type"] != "alive"]
+    assert [m["type"] for m in got].count("look") == 3 == [m["type"] for m in got].count("hello") and got[0]["yaw"] == 12.3
+
+
 def test_junk_is_ignored():
     kip2, kip1 = pair()
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

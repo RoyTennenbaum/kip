@@ -2,6 +2,7 @@
 
 UDP is "send and hope": a packet can be lost, repeated or late, and nobody tells us. So the messages are made for that:
 "alive" and "dance" are sent again every second, and each hello is sent 3 times with one id (the receiver ignores repeats).
+"look" (a visitor, over there) is sent 3 times too: looking the same way again changes nothing.
 
 Usage, from a robot's main loop (nothing here ever waits, so it can't stall the motors):
     link = Link("kip1.local")
@@ -25,7 +26,7 @@ LOOKUP_RETRY_S = 5
 MAX_BYTES = 1024
 MAX_PER_CALL = 50                       # a flood of packets can't trap us in receive()
 
-FIELDS = {"alive": (), "hello": ("id",), "dance": ("start_at",)}    # known message types -> the fields each must have
+FIELDS = {"alive": (), "hello": ("id",), "look": ("yaw",), "dance": ("start_at",)}    # known message types -> the fields each must have
 
 
 class Link:
@@ -33,7 +34,7 @@ class Link:
         self.peer, self.peer_port = peer, peer_port
         self.addr = None                # the peer's IP address, once found
         self.next_alive = None          # when the next "alive" is due (None = right away)
-        self.pending = []               # [(when due, message)]: hello copies still to send
+        self.pending = []               # [(when due, message)]: copies still to send
         self.dance_start = None         # set this to a clock time to announce a dance, every second
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("", port))
@@ -62,7 +63,14 @@ class Link:
     def say_hello(self, now):
         """Tell the other robot to greet. The copies go out from tick()."""
         msg = {"type": "hello", "id": time.time_ns()}       # different every time, even after a restart
-        self.pending = [(now + k * HELLO_GAP_S, msg) for k in range(HELLO_COPIES)]
+        self._repeat(msg, now)
+
+    def say_look(self, now, yaw):
+        """Tell the other robot there is a visitor. yaw: in which direction, in degrees from THIS robot's home, + = left."""
+        self._repeat({"type": "look", "yaw": round(yaw, 1)}, now)
+
+    def _repeat(self, msg, now):
+        self.pending += [(now + k * HELLO_GAP_S, msg) for k in range(HELLO_COPIES)]
 
     def tick(self, now):
         """Send whatever is due. Called from the main loop on purpose: if that loop hangs, "alive" stops too."""

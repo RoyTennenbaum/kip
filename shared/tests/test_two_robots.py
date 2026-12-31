@@ -17,10 +17,12 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "shared"), str(ROOT / "shared" / "tests")]
 import fake_motors                               # noqa: E402  first: it replaces serial and lgpio
 import duet                                      # noqa: E402
+from placement import seen_from_kip1             # noqa: E402
 
 VISITS = ((9, 11), (20, 22))                     # when somebody stands in front of kip2, in seconds from the start
 SECONDS = 31
-KIP1_MIDDLE, KIP2_MIDDLE = -20, 2076            # where each faces in the middle of its dance, in ticks
+VISITOR = 1900                                   # where they stand, as a kip2 turn position: 15 deg to the right
+KIP1_MIDDLE, KIP2_MIDDLE = 21, 2076             # where each faces in the middle of its dance, in ticks
 
 
 def watch(serial, at, hello_start, sign, greeted, yaw, start):
@@ -69,7 +71,7 @@ def robot(name, start, port, peer_port, clock):
         watch(fake_motors.FakeSerial, 11, hello_start, -1, greeted, yaw, start)
 
         class Eyes:
-            target, seen = 2300, 0.0
+            target, seen = VISITOR, 0.0
 
             def __init__(self, to_motor, turn):
                 pass
@@ -130,6 +132,10 @@ def main():
     print("kip2 said hello at", [round(t, 2) for t in greeted2], "s; kip1 bowed at", [round(t, 2) for t in greeted1], "s")
     assert len(greeted1) == len(greeted2) == len(VISITS), out1 + out2
     assert all(abs(a - b) < 0.25 for a, b in zip(greeted1, greeted2)), "both should bow together"
+    there = seen_from_kip1((VISITOR - KIP2_MIDDLE) * 360 / 4096)
+    for when in greeted1:
+        looks = [(turn - KIP1_MIDDLE) * 360 / 4096 for t, turn in yaw1 if when < t < when + 2]
+        assert max(abs(look - there) for look in looks) < 3, "kip1 should bow towards the visitor"
     for a, b in ((6, 9.3), (16.5, 20.3), (27.3, 31)):            # before, between and after the hellos, once both have joined
         late1, off1, moved1 = lag(yaw1, KIP1_MIDDLE, "kip1", began, a, b)
         late2, off2, moved2 = lag(yaw2, KIP2_MIDDLE, "kip2", began, a, b)
