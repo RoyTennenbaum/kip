@@ -9,10 +9,14 @@ from choreography import pose_at
 from motors import BOW, TURN
 from songs import CALL_AND_ANSWER, CURIOUS_AND_CALM, ECHO, SECRET, STOP_AND_GO, WILD_IDEA
 
-# Spring settings while dancing together: (omega, max speed deg/s, max accel deg/s^2). The same on both robots, so both
-# lag equally: their characters are in the moves, not here. About as soft as kip1's draft groove.
+# Spring settings while dancing the same moves, and between songs: (omega, max speed deg/s, max accel deg/s^2). The same on both robots, so both
+# lag equally. About as soft as kip1's draft groove.
 # Accel must be at least omega * speed / 4, or KIP overshoots.
 FEEL = {TURN: (10, 90, 250), BOW: (8, 40, 100)}
+# In a song with a part for each, the springs have a character too: kip2 snaps, kip1 drifts after its target.
+CHARACTER = {"kip2": {TURN: (22, 160, 900), BOW: (12, 40, 150)},
+             "kip1": {TURN: (5, 60, 120), BOW: (5, 30, 60)}}
+SAME_FEEL = ("stop and go", "echo")          # both make the same moves here, so they must lag equally
 
 
 # In order, then from the top again.
@@ -29,6 +33,11 @@ SETLIST = [
 def whole_part(robot):
     """This robot's moves for the whole setlist, one after the other."""
     return [move for _, parts in SETLIST for move in parts[robot]]
+
+
+def whole_feel(robot):
+    """The spring settings for each move of whole_part(robot)."""
+    return [FEEL if name in SAME_FEEL else CHARACTER[robot] for name, parts in SETLIST for _ in parts[robot]]
 
 
 def target_at(part, t):

@@ -173,7 +173,7 @@ def run(secs=30, style="basic", loops=None, until=lambda: False, visitor=lambda:
         def together():
             """Dance with kip2 (duet.py) for as long as it says so: 50 goals a second, straight from the clock.
             Returns why KIP must rest, "" = it's fine."""
-            part = duet.whole_part("kip1")
+            part, feels = duet.whole_part("kip1"), duet.whole_feel("kip1")
             swing = max(abs(turn) for turn, _, _ in part) * TICKS_PER_DEG
             swing = swing if at_home else min(swing, LOST_REACH_DEG * TICKS_PER_DEG)
             motors.set_limits(TURN, middle - swing, middle + swing)
@@ -201,18 +201,22 @@ def run(secs=30, style="basic", loops=None, until=lambda: False, visitor=lambda:
                     bow_began, hold = now, turn.pos + math.copysign(turn.vel ** 2 / (2 * turn.max_a), turn.vel)
                     if (yaw := look()) is not None:
                         hold = middle + yaw * TICKS_PER_DEG    # greet towards the visitor
+                    feel(TURN, *duet.FEEL[TURN])               # never slow towards a visitor
                     feel(BOW, *HELLO_SPRING)
                 if bow_began is not None and now - bow_began >= hello_bow.SECONDS:
                     bow_began = None                           # done: the clock says where to join the dance again
-                    feel(BOW, *duet.FEEL[BOW])
 
                 if bow_began is not None:
                     forward = HELLO_DEPTH * hello_bow.forward_deg(now - bow_began)
                     goal = {TURN: hold, BOW: HELLO_START + forward * TICKS_PER_DEG}
                 elif (yaw := look()) is not None:              # kip2 is turning to a visitor: look there too
                     goal = {TURN: middle + yaw * TICKS_PER_DEG, BOW: DANCE_POSE}
+                    for s in IDS:
+                        feel(s, *duet.FEEL[s])
                 else:
-                    _, turn_deg, dip_deg = duet.target_at(part, time.time() - start_at) or (0, 0, 0)
+                    i, turn_deg, dip_deg = duet.target_at(part, time.time() - start_at) or (0, 0, 0)
+                    for s in IDS:
+                        feel(s, *feels[i][s])
                     goal = {TURN: middle + turn_deg * TICKS_PER_DEG, BOW: DANCE_POSE - dip_deg * TICKS_PER_DEG}
                 dt = min(now - last, 0.1)
                 last = now

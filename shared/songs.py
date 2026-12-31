@@ -41,14 +41,9 @@ def both(moves):
     return {robot: moves for robot in ROBOTS}
 
 
-def hold_at(pose, moves, wait):
-    """The same moves, begun `wait` seconds late: until then, stay in `pose` (turn_deg, bow_deg)."""
-    return [(*pose, wait), *moves]
-
-
 def hold(moves, wait):
-    """The same, for a line that begins in the middle."""
-    return hold_at(STILL, moves, wait)
+    """The same moves, begun `wait` seconds late. Only for a line that begins in the middle."""
+    return [(*STILL, wait), *moves]
 
 
 # --- shared dances: the same moves for both ---
@@ -67,27 +62,30 @@ _CALL = [(-35, 0, 1.0), (-35, 8, 0.6), (-35, 0, 0.6), (35, 0, 1.5), (35, 8, 0.6)
 ECHO = song({"kip2": _CALL, "kip1": hold(_CALL, ECHO_S)})
 
 # --- duets: a part of its own for each ---
-_GLANCES = [(25, 0, 0.4), (25, 0, 0.5), (-25, 0, 0.7), (-25, 0, 0.5), (0, -5, 0.4), (0, -5, 0.5)]        # left! right! up
-_TICKS = [(-8, 0, 0.25), (-16, 0, 0.25), (-24, 4, 0.3), (-24, 0, 0.3), (-12, 0, 0.3), (0, 0, 0.3)]       # little sharp steps
-_WIGGLE = [(-8, 0, 0.25), (8, 0, 0.3), (-8, 0, 0.3), (8, 0, 0.3), (0, 0, 0.25)]
+# kip2 snaps to a place and freezes there. kip1 is never in a hurry, and starts LATE_S after everybody else would.
+LATE_S = 1.5
+_GLANCES = [(30, 0, 0.25), (30, 0, 0.65), (-30, 0, 0.45), (-30, 0, 0.65), (0, -5, 0.3), (0, -5, 0.4),
+            (0, 0, 0.25)]                                                                # left! right! up
+_TICKS = [(-12, 0, 0.12), (-12, 0, 0.3), (-24, 0, 0.12), (-24, 0, 0.3), (-36, 0, 0.12), (-36, 0, 0.5),   # tick, tick, tick...
+          (0, 0, 0.3), (0, 0, 0.3)]                                                                      # and back
+_WIGGLE = [(-10, 0, 0.15), (10, 0, 0.2), (-10, 0, 0.2), (10, 0, 0.2), (0, 0, 0.15), (0, 0, 0.3)]
 
 # kip2 looks everywhere at once, while kip1 makes one big slow swing underneath.
 CURIOUS_AND_CALM = song(
-    {"kip2": _GLANCES + _TICKS, "kip1": hold([(-40, 5, 3.0), (-40, 5, 0.6)], 0.4)},
-    {"kip2": _GLANCES + _WIGGLE, "kip1": [(40, -5, 3.8), (40, -5, 0.4)]},
-    {"kip2": [(35, 5, 0.6), (35, -5, 0.6), (-35, 5, 1.0), (-35, -5, 0.6), (0, 0, 0.6)], "kip1": [(0, 12, 3.0)]},
-    {"kip2": _WIGGLE + _WIGGLE, "kip1": [(0, -10, 2.6)]},
-    {"kip2": [(0, -10, 0.6), (0, -10, 1.6), (0, 0, 0.6)], "kip1": [(0, -10, 1.0), (0, 0, 1.8)]},          # tall together
+    {"kip2": _GLANCES + _TICKS, "kip1": hold([(-40, 5, 4.0)], LATE_S)},
+    {"kip2": _GLANCES + _WIGGLE + _GLANCES, "kip1": [(-40, 5, 0.5), (40, -5, 6.0)]},
+    {"kip2": [(40, 5, 0.4), (40, 5, 0.6), (40, -5, 0.6), (-40, -5, 0.6), (-40, -5, 0.7), (0, 0, 0.35)] + _WIGGLE,
+     "kip1": [(0, 12, 4.5)]},
+    {"kip2": [(0, -10, 0.6), (0, -10, 1.6), (0, 0, 0.6)], "kip1": [(0, 12, LATE_S), (0, -10, 2.5), (0, 0, 2.0)]},
 )
 
-# kip2 calls, kip1 takes its time and answers with the same idea, bigger and slower. At the end kip2 can't wait.
+# kip2 calls, kip1 takes its time and answers with the same idea, bigger and slower. kip2 can't wait for the end.
 CALL_AND_ANSWER = song(
-    {"kip2": [(20, 0, 0.4), (-20, 0, 0.6), (0, 0, 0.4)]},
-    {"kip1": hold([(40, 0, 1.6), (-40, 0, 2.4), (0, 0, 1.6)], 0.6)},
-    {"kip2": [(0, 8, 0.5), (0, 0, 0.5), (0, 8, 0.5), (0, 0, 0.5)]},
-    {"kip1": hold([(0, 14, 1.4), (0, 0, 1.4)], 0.6), "kip2": [(0, 0, 2.2), *_WIGGLE]},
-    {"kip2": _TICKS + [(24, 4, 0.4), (0, 0, 0.4)], "kip1": hold([(-35, 6, 1.8), (35, 6, 2.6), (0, 0, 1.6)], 0.8)},
-    both([(0, 10, 1.4), (0, 10, 0.6), (0, 0, 1.4)]),                                                      # and bow out together
+    {"kip2": [(30, 0, 0.25), (30, 0, 0.3), (-30, 0, 0.45), (-30, 0, 0.3), (0, 0, 0.25)]},
+    {"kip1": hold([(40, 0, 2.2), (-40, 0, 4.0), (0, 0, 2.2)], LATE_S), "kip2": [(0, 0, 6.5), *_WIGGLE]},
+    {"kip2": [(0, 8, 0.4), (0, 0, 0.4), (0, 8, 0.4), (0, 0, 0.4)]},
+    {"kip1": hold([(0, 14, 2.2), (0, 0, 2.2)], LATE_S), "kip2": [(0, 0, 3.0), *_GLANCES[:4], (0, 0, 0.3)]},
+    both([(0, 10, 1.4), (0, 10, 0.6), (0, 0, 1.4)]),                                 # and bow out together
 )
 
 
@@ -103,32 +101,33 @@ def says(robot, moves, listener=()):
     return {robot: to_partner(robot, moves), other: to_partner(other, listener)}
 
 
-_YES = [(0, 6, 0.4), (0, 0, 0.4), (0, 6, 0.4), (0, 0, 0.4)]                                        # kip2: quick nods
-_SLOW_YES = [(0, 12, 1.0), (0, 0, 1.2)]                                                            # kip1: one big nod
-_SLOW_NO = [(10, 0, 0.9), (-10, 0, 1.5), (10, 0, 1.5), (0, 0, 0.9)]
-_CHATTER = [(-8, 0, 0.3), (6, -4, 0.35), (-6, 0, 0.35), (8, 4, 0.4), (0, 0, 0.3)]
-_LAUGH = [(-6, -4, 0.3), (6, 0, 0.3), (-6, -4, 0.3), (6, 0, 0.3), (0, 0, 0.3)]
-_TO_THE_ROOM = both([(0, 0, 2.0), (0, 0, 0.6), (0, 10, 1.2), (0, 10, 0.4), (0, 0, 1.2)])             # to the front, and bow
+_YES = [(0, 7, 0.35), (0, 0, 0.35), (0, 7, 0.35), (0, 0, 0.35)]                       # kip2: quick nods
+_SLOW_YES = [(0, 14, 1.8), (0, 0, 2.0)]                                             # kip1: one big nod
+_SLOW_NO = [(10, 0, 1.2), (-10, 0, 2.2), (10, 0, 2.2), (0, 0, 1.2)]
+_CHATTER = [(-10, 0, 0.15), (-10, 0, 0.2), (8, 0, 0.15), (8, 0, 0.25), (-6, 0, 0.15), (10, 0, 0.15), (10, 0, 0.3), (0, 0, 0.15)]
+_LAUGH = [(-8, 0, 0.15), (8, 0, 0.15)] * 3 + [(0, 0, 0.15), (0, 0, 0.3)]
+_TO_THE_ROOM = both([(0, 0, 2.4), (0, 0, 0.8), (0, 10, 1.2), (0, 10, 0.4), (0, 0, 1.2)])             # to the front, and bow
 
 # kip2 has a wild idea. kip1 thinks about it, says no, and is talked into it.
 WILD_IDEA = song(
-    {"kip2": to_partner("kip2", [(0, 0, 1.4), *_YES]), "kip1": hold(to_partner("kip1", [(0, 0, 2.4)]), 0.8)},      # "hey!"
-    says("kip2", _CHATTER + _CHATTER, listener=[(0, 0, 1.2), (0, 5, 0.9), (0, 0, 0.9)]),
-    says("kip2", [(0, -10, 0.7), (0, -10, 0.8)]),                                                  # "...well?" stretches up
-    says("kip1", [(0, 0, 1.2), *_SLOW_NO]),                                                        # thinks. No.
-    says("kip2", [(0, 10, 1.0), (0, 10, 0.6), (0, 0, 0.7), *_CHATTER, *_YES]),                                  # sinks... tries again
-    says("kip1", [(0, 0, 0.8), *_SLOW_YES], listener=[(0, 0, 2.2), *_LAUGH]),                      # oh, all right. Joy!
+    {"kip2": to_partner("kip2", [(0, 0, 0.7), (0, 0, 0.3), *_YES]),                 # "hey!"
+     "kip1": hold(to_partner("kip1", [(0, 0, 3.2)]), LATE_S)},
+    says("kip2", _CHATTER + _CHATTER),
+    says("kip2", [(0, -10, 0.6), (0, -10, 0.8)]),                                   # "...well?" stretches up
+    says("kip1", [(0, 0, LATE_S), *_SLOW_NO]),                                      # thinks. No.
+    says("kip2", [(0, 10, 1.0), (0, 10, 0.6), (0, 0, 0.6), *_CHATTER, *_YES]),      # sinks... tries again
+    says("kip1", [(0, 0, LATE_S), *_SLOW_YES], listener=[(0, 0, 4.2), *_LAUGH]),    # oh, all right. Joy!
     _TO_THE_ROOM,
 )
 
 # kip1 has a secret. kip2 is looking everywhere else, then can't keep still, and gives it away to the room.
 SECRET = song(
-    {"kip1": to_partner("kip1", [(0, 0, 2.6)]), "kip2": [(-25, 0, 0.6), (-25, 0, 0.6), (-10, -5, 0.4), (-10, -5, 0.6)]},
-    {"kip1": to_partner("kip1", _SLOW_YES), "kip2": hold_at((-10, -5), to_partner("kip2", [(0, 0, 1.5)]), 0.5)},   # "me?"
-    says("kip1", [(0, 12, 1.4), (-6, 12, 1.2), (6, 12, 1.4), (0, 12, 0.9)], listener=[(0, 0, 0.6), (0, 12, 1.0)]),  # heads low
-    says("kip1", [(0, 12, 1.0), (0, 0, 1.4)], listener=[(0, -12, 1.4), (0, -12, 1.0)]),             # kip2 shoots up: "no!"
-    says("kip2", [(0, 0, 0.8), *_CHATTER, *_LAUGH], listener=[(0, 0, 1.6), (0, 6, 0.8), (0, 0, 0.8)]),
-    {"kip2": [(0, 0, 1.3), *_CHATTER, (0, 0, 0.4)], "kip1": to_partner("kip1", [(0, 0, 1.6), *_SLOW_NO[1:]])},      # it tells!
-    {"kip2": to_partner("kip2", [(0, 0, 1.4), (0, 8, 0.7), (0, 0, 0.7)])},                          # caught: "sorry"
+    {"kip1": to_partner("kip1", [(0, 0, 3.6)]), "kip2": _GLANCES},
+    {"kip1": to_partner("kip1", _SLOW_YES), "kip2": hold(to_partner("kip2", [(0, 0, 0.7)]), 0.5)},      # "me?"
+    says("kip1", [(0, 12, 2.0), (-6, 12, 1.6), (6, 12, 2.0), (0, 12, 1.2)], listener=[(0, 0, 0.4), (0, 12, 0.8)]),  # heads low
+    says("kip1", [(0, 12, 1.0), (0, 0, 2.0)], listener=[(0, -12, 1.2), (0, -12, 1.0)]),                    # kip2 shoots up: "no!"
+    says("kip2", [(0, 0, 0.7), *_CHATTER, *_LAUGH]),
+    {"kip2": [(0, 0, 0.7), *_CHATTER, (0, 0, 0.4)], "kip1": to_partner("kip1", [(0, 0, LATE_S), *_SLOW_NO[1:]])},   # it tells!
+    {"kip2": to_partner("kip2", [(0, 0, 0.7), (0, 8, 0.5), (0, 0, 0.5)])},                                  # caught: "sorry"
     _TO_THE_ROOM,
 )

@@ -52,10 +52,10 @@ HELLO = Path(__file__).resolve().parent / "data" / "gestures" / "hello.json"
 MOTOR_SPEED = 400         # the motors' own speed cap: only a safety net, the springs shape the motion
 NO_RAMP = {TURN: 0, BOW: 0}   # no acceleration ramp in the motors, for the same reason
 
+# dancing with kip1, the settings come from duet.py
 # spring settings per state and motor: (omega, max speed deg/s, max accel deg/s^2)
 FEEL = {
     "DANCING": {TURN: (25, 80, 500), BOW: (25, 60, 400)},
-    "TOGETHER": duet.FEEL,                                     # DANCING with kip1
     "TURNING": {TURN: (8, 90, 300),  BOW: (8, 60, 300)},
     # while greeting, the turn motor keeps following the person smoothly (see perception.py),
     # and the bow motor plays the recorded gesture faithfully
@@ -74,6 +74,7 @@ class Brain:
         swing = dance.MAX_SWING[BOW]
         self.upright = max(low + swing, min(high - swing, upright))
         self.springs = {TURN: Spring(here[TURN]), BOW: Spring(here[BOW])}
+        self.feels = duet.whole_feel("kip2")
         self.part, self.start_at = duet.whole_part("kip2"), None   # start_at: of the dance with kip1, None = alone
         self.armed = True                                          # may greet the next person
         self.seen_since = None                                     # start of the current sighting
@@ -96,14 +97,17 @@ class Brain:
               flush=True)
 
     def feel(self, name):
+        self.set_springs(FEEL[name])
+
+    def set_springs(self, feel):
         for motor_id, s in self.springs.items():
-            omega, v, a = FEEL[name][motor_id]
+            omega, v, a = feel[motor_id]
             s.omega, s.max_v, s.max_a = omega, v * TICKS_PER_DEG, a * TICKS_PER_DEG
 
     def dance_move(self, now, t):
         """(which move, {motor: offset}): with kip1 straight from the clock, alone from when this dance began."""
         target = None if self.start_at is None else duet.target_at(self.part, now - self.start_at)
-        self.feel("DANCING" if target is None else "TOGETHER")
+        self.set_springs(FEEL["DANCING"] if target is None else self.feels[target[0]])
         if target is None:
             return dance.offsets(t)
         move, turn_deg, dip_deg = target

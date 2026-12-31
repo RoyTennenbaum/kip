@@ -45,7 +45,7 @@ def test_moves_are_slow_enough_to_follow_and_not_to_rock():
         part = duet.whole_part(robot)
         for before, move in zip(part[-1:] + part, part):
             turn, bow = (abs(move[k] - before[k]) / move[2] for k in (0, 1))
-            assert turn <= 80 and bow <= 20, (robot, before, move, turn, bow)
+            assert turn <= {"kip1": 50, "kip2": 155}[robot] and bow <= 20.001, (robot, before, move, turn, bow)
 
 
 def test_the_characters():
@@ -55,10 +55,10 @@ def test_the_characters():
     for t in range(12):
         early, late = (duet.target_at(songs["echo"][robot], t + wait) for robot, wait in (("kip2", 0), ("kip1", ECHO_S)))
         assert all(abs(a - b) < 1e-6 for a, b in zip(early[1:], late[1:])), (t, early, late)
-    for name in ("curious and calm", "call and answer"):
+    for name in ("curious and calm", "call and answer", *TALKS):
         moving = {robot: [m[2] for before, m in zip(part, part[1:]) if m[:2] != before[:2]]
                   for robot, part in songs[name].items()}
-        assert sum(moving["kip2"]) / len(moving["kip2"]) < 0.5 * sum(moving["kip1"]) / len(moving["kip1"]), name
+        assert sum(moving["kip2"]) / len(moving["kip2"]) < 0.35 * sum(moving["kip1"]) / len(moving["kip1"]), name
 
 
 def test_the_shorter_part_of_a_line_waits():
@@ -73,16 +73,19 @@ def test_target_glides_from_move_to_move():
         assert all(abs(a - b) < 1e-9 for a, b in zip(duet.target_at(part, t), want)), (t, duet.target_at(part, t))
 
 
-def test_the_springs_follow_softly():
-    part = duet.whole_part("kip1")
-    for axis, sid in ((1, TURN), (2, BOW)):
-        omega, speed, accel = duet.FEEL[sid]
-        assert accel >= omega * speed / 4, "it would overshoot"
-        spring, reached = Spring(0, omega, speed, accel), []
-        for k in range(50 * 150):
-            reached.append(spring.step(duet.target_at(part, k / 50)[axis] * TICKS_PER_DEG, 0.02) / TICKS_PER_DEG)
-        biggest = max(abs(m[axis - 1]) for m in part)
-        assert 0.8 * biggest < max(map(abs, reached)) < biggest + 2, (sid, max(map(abs, reached)))
+def test_the_springs_follow():
+    for robot in ("kip1", "kip2"):
+        part, feels = duet.whole_part(robot), duet.whole_feel(robot)
+        for axis, sid in ((1, TURN), (2, BOW)):
+            spring, reached = Spring(0), []
+            for k in range(round(50 * sum(m[2] for m in part))):
+                target = duet.target_at(part, k / 50)
+                omega, speed, accel = feels[target[0]][sid]
+                assert accel >= omega * speed / 4, "it would overshoot"
+                spring.omega, spring.max_v, spring.max_a = omega, speed * TICKS_PER_DEG, accel * TICKS_PER_DEG
+                reached.append(spring.step(target[axis] * TICKS_PER_DEG, 0.02) / TICKS_PER_DEG)
+            biggest = max(abs(m[axis - 1]) for m in part)
+            assert 0.8 * biggest < max(map(abs, reached)) < biggest + 2, (robot, sid, max(map(abs, reached)))
 
 
 def test_conductor():
